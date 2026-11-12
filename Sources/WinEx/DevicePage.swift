@@ -132,7 +132,17 @@ final class DevicePageView: NSView {
             guard let self else { return }
             updateHeader()
             let present = device.map { !$0.away } ?? false
-            if present, !wasPresent { readDetails() }
+            if present, !wasPresent {
+                readDetails()
+                // Back (restarted, woken, plugged in again): «Файлы» not read, or read as none, again
+                if !files.showsApps {
+                    shownTabs.remove(1)
+                    if showsFiles, let udid {
+                        shownTabs.insert(1)
+                        files.reload(udid, path: path)
+                    }
+                }
+            }
             wasPresent = present
         }
     }
@@ -154,8 +164,9 @@ final class DevicePageView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Shows a device (a folder of its files: `path`, see `Location.device`); its details and lists
-    /// are read in the background.
-    func show(_ udid: String, path: String = "") {
+    /// are read in the background. `arriving`: come to the device from another place (its lists
+    /// are read again; going between its folders they aren't).
+    func show(_ udid: String, path: String = "", arriving: Bool = true) {
         let changed = udid != self.udid
         self.udid = udid
         self.path = path
@@ -169,6 +180,7 @@ final class DevicePageView: NSView {
             shownTabs = []
             readingDetails = false
         }
+        if changed || arriving { shownTabs = [] }
         wasPresent = device.map { !$0.away } ?? false
         updateHeader()
         readDetails()
@@ -269,11 +281,11 @@ final class DevicePageView: NSView {
         guard let udid else { return }
         switch tab {
         case 1:
-            if files.flat {
+            if shownTabs.insert(tab).inserted {
+                // Read once per visit of the device (again with «Обновить», or when it comes back)
+                files.reload(udid, path: path)
+            } else if files.flat {
                 files.open(udid, path: path)
-            } else if shownTabs.insert(tab).inserted {
-                // Read once per visit of the device (again with «Обновить»)
-                files.show(udid)
             } else {
                 files.reloadStatus()
             }

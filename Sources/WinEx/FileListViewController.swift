@@ -409,6 +409,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         loader.cancel()
         reloadCompletions = []
         let location = Location(url)
+        let previous = self.location
         self.location = location
         switch location {
         case .network:
@@ -436,7 +437,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             return
         case .device(let udid, let path):
             startSearch(nil)
-            showDevice(udid, path: path)
+            // Come from another place (not one of the device's folders): its lists read again
+            let arriving: Bool
+            if case .device(udid, _) = previous { arriving = false } else { arriving = true }
+            showDevice(udid, path: path, arriving: arriving)
             return
         case .recents:
             // Like Finder's Recents: the last opened first (until another order is picked here)
@@ -770,14 +774,14 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     var deviceTabWithoutViews: Bool { !devicePage.isHidden && !devicePage.showsFiles }
 
     /// A device's page in place of the files (nil: hidden again).
-    private func showDevice(_ udid: String?, path: String = "") {
+    private func showDevice(_ udid: String?, path: String = "", arriving: Bool = true) {
         guard udid != nil || !devicePage.isHidden else { return }
         devicePage.isHidden = udid == nil
         tableScrollView.isHidden = udid != nil || viewMode != .details || !drivesView.isHidden
         gridScrollView.isHidden = udid != nil || viewMode == .details || !drivesView.isHidden
         guard let udid else { return }
         emptyState.isHidden = true
-        devicePage.show(udid, path: path)
+        devicePage.show(udid, path: path, arriving: arriving)
     }
 
     private func showDrives(_ show: Bool) {

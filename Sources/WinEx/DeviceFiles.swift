@@ -377,23 +377,49 @@ final class DeviceFilesView: NSScrollView, NSOutlineViewDataSource, NSOutlineVie
         return "/" + id + node.path.dropFirst("/Documents".count)
     }
 
+    /// Pauses before reading the apps again after a failure (a device just restarted or not yet
+    /// unlocked refuses for a while); the error shows after the last.
+    private static let retryDelays: [TimeInterval] = [2, 4, 8]
+
+    /// Whether some apps are shown (read, not being read again, not none).
+    var showsApps: Bool { top?.isEmpty == false && !isLoadingTop }
+
+    /// Reads the apps again, then shows `path` (flat mode; see `open`).
+    func reload(_ udid: String, path: String) {
+        show(udid)
+        pendingPath = flat ? path : nil
+    }
+
     /// Shows a device's apps, read anew.
     func show(_ udid: String) {
         let store = DeviceFileStore.store(udid)
         self.store = store
         generation += 1
-        let generation = generation
         top = nil
         current = nil
         isLoadingTop = true
         setMessage(L("Загрузка…"))
         reloadView()
+        readApps(udid, store: store, generation: generation, attempt: 0)
+    }
+
+    /// Reads the apps; a failure is tried again after `retryDelays` (still «Загрузка…»).
+    private func readApps(_ udid: String, store: DeviceFileStore, generation: Int, attempt: Int) {
         store.queue.async {
+            if attempt > 0 { store.reset() }
             let result: Result<[Node], Error> = Result {
                 try store.apps().map { Node(root: .app($0.id), path: "/Documents", name: $0.name, isDirectory: true, isApp: true) }
             }
             DispatchQueue.main.async {
                 guard self.generation == generation else { return }
+                if case .failure(let error) = result, attempt < Self.retryDelays.count {
+                    MobileDevices.log.info("\(udid, privacy: .public): apps not read (\(String(describing: error), privacy: .public)), again in \(Self.retryDelays[attempt])s")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.retryDelays[attempt]) {
+                        guard self.generation == generation else { return }
+                        self.readApps(udid, store: store, generation: generation, attempt: attempt + 1)
+                    }
+                    return
+                }
                 self.isLoadingTop = false
                 self.updateSpinner()
                 switch result {
