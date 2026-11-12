@@ -263,6 +263,8 @@ final class MobileDevices {
     /// The usbmuxd entry for a device (to connect to it).
     nonisolated static func link(_ udid: String) throws -> MobileDeviceLink.Device {
         guard let device = try MobileDeviceLink.devices().first(where: { $0.udid == udid }) else {
+            // Gone (a phone over Wi‑Fi asleep, usbmuxd not always saying so): the pages show it at once
+            DispatchQueue.main.async { MobileDevices.shared.refresh() }
             throw MobileDeviceLink.Failure(L("Устройство не на связи. Разблокируйте его или подключите кабелем."))
         }
         return device

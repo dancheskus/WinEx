@@ -191,6 +191,10 @@ final class DevicePageView: NSView {
     private var device: MobileDevices.Device? { udid.flatMap { MobileDevices.shared.device($0) } }
 
     private func updateHeader() {
+        // Not on the network: what was read stays, dimmed (opening anything would fail)
+        let present = device.map { !$0.away } ?? false
+        files.alphaValue = present ? 1 : 0.45
+        photos.alphaValue = present ? 1 : 0.45
         guard let device else {
             nameLabel.stringValue = L("Устройство не подключено")
             modelLabel.stringValue = L("Подключите iPhone или iPad кабелем либо разблокируйте его рядом с Mac.")
