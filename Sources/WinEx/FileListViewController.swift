@@ -294,7 +294,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         collectionView.registerForDraggedTypes(FileDrop.types)
         collectionView.dropTarget = { [weak self] point in
             guard let self, let directory = self.directory else { return nil }
-            if let index = self.collectionView.itemIndex(at: point), self.items[index].isFolder {
+            if let index = self.collectionView.dropItemIndex(at: point), self.items[index].isFolder {
                 return (self.items[index].url, index)
             }
             return (directory, nil)
@@ -1832,7 +1832,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         cell.textField = text
 
         if identifier == "name" {
-            let image = NSImageView()
+            let image = PlainImageView()
             image.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(image)
             cell.imageView = image

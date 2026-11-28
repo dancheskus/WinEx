@@ -292,7 +292,7 @@ final class SetupWizard: NSWindowController, NSWindowDelegate {
             return WizardPage(symbol: "globe", colors: [.systemTeal, .systemBlue], title: L("Язык"),
                               text: L("Если язык сменится, WinEx перезапустится и продолжит с этого места."), content: [group])
         case .access:
-            let icon = NSImageView()
+            let icon = PlainImageView()
             let status = NSTextField(labelWithString: "")
             status.font = .systemFont(ofSize: 14, weight: .semibold)
             accessIcon = icon
@@ -472,7 +472,7 @@ private final class WizardPage: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     static func feature(_ symbol: String, _ text: String) -> NSView {
-        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+        let icon = PlainImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 16, weight: .medium)) ?? NSImage())
         icon.contentTintColor = .controlAccentColor
         icon.widthAnchor.constraint(equalToConstant: 26).isActive = true
@@ -597,14 +597,14 @@ private final class WizardCard: NSView {
     var onClick: (() -> Void)?
     var isChosen = false { didSet { animateLook() } }
     private var hovering = false { didSet { animateLook() } }
-    private let check = NSImageView()
+    private let check = PlainImageView()
 
     init(symbol: String, title: String, detail: String?, compact: Bool) {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 14
         layer?.borderWidth = 1.5
-        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+        let icon = PlainImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: compact ? 26 : 20, weight: .medium)) ?? NSImage())
         icon.contentTintColor = .controlAccentColor
         let name = NSTextField(labelWithString: title)
@@ -809,7 +809,7 @@ private final class WizardAppDrag: NSView, NSDraggingSource {
         wantsLayer = true
         layer?.cornerRadius = 12
         layer?.borderWidth = 1
-        let icon = NSImageView(image: NSApp.applicationIconImage ?? NSImage())
+        let icon = PlainImageView(image: NSApp.applicationIconImage ?? NSImage())
         icon.widthAnchor.constraint(equalToConstant: 36).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 36).isActive = true
         let name = NSTextField(labelWithString: "WinEx")
@@ -821,7 +821,7 @@ private final class WizardAppDrag: NSView, NSDraggingSource {
         texts.orientation = .vertical
         texts.alignment = .leading
         texts.spacing = 1
-        let hand = NSImageView(image: NSImage(systemSymbolName: "hand.draw", accessibilityDescription: nil)?
+        let hand = PlainImageView(image: NSImage(systemSymbolName: "hand.draw", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 16, weight: .regular)) ?? NSImage())
         hand.contentTintColor = .secondaryLabelColor
         let row = NSStackView(views: [icon, texts, hand])

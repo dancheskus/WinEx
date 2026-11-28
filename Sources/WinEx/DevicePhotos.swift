@@ -561,8 +561,8 @@ private final class DevicePhotoItem: NSCollectionViewItem {
     static let identifier = NSUserInterfaceItemIdentifier("devicePhoto")
     /// The thumbnail as the layer's contents: nothing to draw as the grid is laid out again.
     private let picture = NSView()
-    private let badge = NSImageView()
-    private let check = NSImageView()
+    private let badge = PlainImageView()
+    private let check = PlainImageView()
 
     override func loadView() {
         let root = NSView()

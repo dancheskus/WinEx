@@ -747,7 +747,7 @@ final class DockStacksSettingsView: NSStackView {
     private func rebuild() {
         arrangedSubviews.forEach { $0.removeFromSuperview() }
         for stack in DockStacks.all {
-            let icon = NSImageView(image: FileItem(url: stack.folder).icon)
+            let icon = PlainImageView(image: FileItem(url: stack.folder).icon)
             icon.imageScaling = .scaleProportionallyUpOrDown
             icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
             icon.heightAnchor.constraint(equalToConstant: 18).isActive = true

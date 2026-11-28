@@ -129,7 +129,7 @@ final class ServerLookController: NSViewController, NSTextFieldDelegate {
     }
 
     private let server: URL
-    private let preview = NSImageView()
+    private let preview = PlainImageView()
     private let nameField = NSTextField()
     private let colorRow = NSStackView()
     private let emojiCatcher = NSTextField()

@@ -46,7 +46,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate, NS
     private let allocatedValue = PropertiesUI.value(L("Вычисляется…"))
     private let containsValue = PropertiesUI.value(L("Вычисляется…"))
     private let appValue = PropertiesUI.value("")
-    private let appIcon = NSImageView()
+    private let appIcon = PlainImageView()
     private let lockedSwitch = NSSwitch()
     private let hiddenSwitch = NSSwitch()
     private let extensionSwitch = NSSwitch()
@@ -169,7 +169,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate, NS
     }
 
     private func header() -> NSView {
-        let icon = NSImageView(image: isSingle ? FileItem(url: single).icon
+        let icon = PlainImageView(image: isSingle ? FileItem(url: single).icon
                                                : NSWorkspace.shared.icon(forFiles: urls.map(\.path)) ?? NSImage())
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.widthAnchor.constraint(equalToConstant: 72).isActive = true
@@ -417,7 +417,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate, NS
         guard let image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage,
               image.size.width > 0, image.size.height > 0 else { return nil }
         let scale = min(side / image.size.width, 320 / image.size.height, 1.5)
-        let view = NSImageView(image: image)
+        let view = PlainImageView(image: image)
         view.imageScaling = .scaleProportionallyUpOrDown
         view.translatesAutoresizingMaskIntoConstraints = false
         let holder = NSView()

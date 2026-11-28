@@ -306,7 +306,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }
         guard let item = item as? Item else { return nil }
         let cell = NSTableCellView()
-        let image = NSImageView(image: item.tagColor.map { FileTags.dotImage(color: $0, size: 14) }
+        let image = PlainImageView(image: item.tagColor.map { FileTags.dotImage(color: $0, size: 14) }
             ?? item.image ?? SidebarConfig.icon(item.symbol, pointSize: 17) ?? NSImage())
         if item.tagColor == nil { image.contentTintColor = tint(for: item) }
         let label = NSTextField(labelWithString: item.title)

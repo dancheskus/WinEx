@@ -318,7 +318,7 @@ private final class PickerRow: NSView {
         self.title = title
         self.action = action
         super.init(frame: .zero)
-        let icon = NSImageView(image: image ?? NSImage())
+        let icon = PlainImageView(image: image ?? NSImage())
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 13)
         label.lineBreakMode = .byTruncatingTail

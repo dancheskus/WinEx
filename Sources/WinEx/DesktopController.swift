@@ -383,7 +383,22 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
     private var dragOrigin = NSPoint.zero
     /// Icons gliding from where they were dropped to their place (their frames aren't set meanwhile).
     private var landing: Set<Int> = []
-    private var dropTarget: Int?
+    private var dropTarget: Int? {
+        didSet {
+            guard dropTarget != oldValue else { return }
+            needsDisplay = true
+            // The folder under the drag opens a little, as in Finder; the one left closes
+            opening?.view.close()
+            opening = nil
+            if let i = dropTarget, items.indices.contains(i), tiles.indices.contains(i), !tiles[i].isHidden {
+                let tile = tiles[i]
+                let picture = image(for: i)
+                let rect = Self.aspectFit(picture.size, in: iconRect(at: centers[i])).offsetBy(dx: -tile.frame.minX, dy: -tile.frame.minY)
+                opening = OpenFolderView(image: picture, picture: rect, in: tile).map { (i, $0) }
+            }
+        }
+    }
+    private var opening: (index: Int, view: OpenFolderView)?
 
     // Context menu / rename
     private var menuPoint: NSPoint?
@@ -1035,7 +1050,7 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
             square.lineWidth = 2
             square.stroke()
         }
-        if selection.contains(i) && !isRenaming {
+        if (selection.contains(i) || dropTarget == i) && !isRenaming {
             // One rounded highlight per line, like Finder
             NSColor.selectedContentBackgroundColor.setFill()
             for rect in lineRects {
@@ -1346,9 +1361,15 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
         (info.draggingSource as AnyObject?) === self
     }
 
+    /// The folder files dragged at `point` go into: over its picture, its name or the gap between
+    /// them (one area, so the folder doesn't close and open again on the way from one to the other).
     private func folderIndex(at point: NSPoint, excluding names: [String]) -> Int? {
-        guard let i = index(at: point), items[i].isFolder, !names.contains(name(of: i)) else { return nil }
-        return i
+        guard iconsVisible, !quickHidden else { return nil }
+        return items.indices.reversed().first { i in
+            !hiddenIcons.contains(i) && items[i].isFolder && !names.contains(name(of: i))
+                && fenceClip[i].map { $0.contains(point) } != false
+                && catchRects(i).reduce(NSRect.null) { $0.union($1) }.contains(point)
+        }
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -1360,10 +1381,7 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
         let own = isOwnDrag(sender)
         let target = folderIndex(at: point, excluding: own ? draggedNames : [])
         highlightFence(target == nil ? fence(at: point).flatMap { $0.isPortal ? nil : $0.id } : nil)
-        if target != dropTarget {
-            dropTarget = target
-            needsDisplay = true
-        }
+        dropTarget = target
         if let target {
             let operation = FileDrop.operation(for: sender, into: items[target].url)
             if operation != [] { return operation }
@@ -1377,7 +1395,6 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
     override func draggingExited(_ sender: NSDraggingInfo?) {
         dropTarget = nil
         highlightFence(nil)
-        needsDisplay = true
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {

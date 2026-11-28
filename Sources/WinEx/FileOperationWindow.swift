@@ -589,7 +589,7 @@ final class ConflictWindowController: NSWindowController, NSWindowDelegate {
         list.spacing = 10
         choices = []
         for conflict in conflicts {
-            let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: conflict.source.path))
+            let icon = PlainImageView(image: NSWorkspace.shared.icon(forFile: conflict.source.path))
             icon.widthAnchor.constraint(equalToConstant: 32).isActive = true
             icon.heightAnchor.constraint(equalToConstant: 32).isActive = true
             let name = NSTextField(labelWithString: conflict.source.lastPathComponent)

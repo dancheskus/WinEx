@@ -27,7 +27,7 @@ final class UninstallWindowController: NSWindowController, NSWindowDelegate, NST
     private var searching = true
     private var working = false
 
-    private let iconView = NSImageView()
+    private let iconView = PlainImageView()
     private let titleLabel = NSTextField(wrappingLabelWithString: "")
     private let infoLabel = NSTextField(wrappingLabelWithString: "")
     private let table = NSTableView()
@@ -378,7 +378,7 @@ final class UninstallWindowController: NSWindowController, NSWindowDelegate, NST
                 field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             ]
             if id.rawValue == "name" {
-                let image = NSImageView()
+                let image = PlainImageView()
                 image.translatesAutoresizingMaskIntoConstraints = false
                 cell.addSubview(image)
                 cell.imageView = image

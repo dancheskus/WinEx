@@ -209,7 +209,9 @@ final class LeftAlignedFlowLayout: NSCollectionViewFlowLayout {
 final class FileGridItem: NSCollectionViewItem, NSTextFieldDelegate {
     static let identifier = NSUserInterfaceItemIdentifier("FileGridItem")
 
-    private let iconView = NSImageView()
+    private let iconView = PlainImageView()
+    /// Files dragged over this folder: its picture opening (see `OpenFolderView`).
+    private var opening: OpenFolderView?
     private let nameField: NSTextField = {
         let field = NSTextField(labelWithString: "")
         let cell = InlineRenameCell(textCell: "")
@@ -263,6 +265,7 @@ final class FileGridItem: NSCollectionViewItem, NSTextFieldDelegate {
         playButton.isHidden = true
         imageView = iconView
         textField = nameField
+        itemView.onDropTarget = { [weak self] over in self?.showOpen(over) }
         view.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                             owner: self, userInfo: nil))
         cloudObserver = NotificationCenter.default.addObserver(forName: CloudProgress.changed, object: nil, queue: .main) { [weak self] _ in
@@ -284,10 +287,22 @@ final class FileGridItem: NSCollectionViewItem, NSTextFieldDelegate {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        opening?.remove()
+        opening = nil
         stopVideo()
         videoURL = nil
         isHovered = false
         updatePlayButton()
+    }
+
+    private func showOpen(_ open: Bool) {
+        guard open else {
+            opening?.close()
+            opening = nil
+            return
+        }
+        guard isFolder, opening == nil, let image = iconView.image, !iconView.isHidden else { return }
+        opening = OpenFolderView(image: image, picture: pictureRect, in: view)
     }
 
     /// Where the preview is drawn (the picture itself, not the icon's square).
@@ -599,7 +614,15 @@ final class FileGridItem: NSCollectionViewItem, NSTextFieldDelegate {
 /// behind the name; in list-like views a rounded highlight of the whole row.
 final class GridItemView: NSView {
     var isSelected = false { didSet { needsDisplay = true } }
-    var isDropTarget = false { didSet { needsDisplay = true } }
+    /// Files are dragged over this folder: drawn as selected (as Finder), its picture opening.
+    var isDropTarget = false {
+        didSet {
+            guard isDropTarget != oldValue else { return }
+            needsDisplay = true
+            onDropTarget?(isDropTarget)
+        }
+    }
+    var onDropTarget: ((Bool) -> Void)?
     var isRenaming = false { didSet { needsDisplay = true } }
     var isHorizontal = false { didSet { needsDisplay = true } }
     var iconBacking: NSRect? { didSet { needsDisplay = true } }
@@ -685,11 +708,7 @@ final class GridItemView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if isDropTarget {
-            NSColor.selectedContentBackgroundColor.withAlphaComponent(0.35).setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
-            return
-        }
+        let isSelected = isSelected || isDropTarget
         if isHorizontal || iconBacking == nil {
             guard isSelected else { return }
             NSColor.selectedContentBackgroundColor.setFill()
@@ -782,6 +801,16 @@ final class FileCollectionView: NSCollectionView {
             guard let frame = layoutAttributesForItem(at: path)?.frame, frame.contains(point) else { return false }
             guard let view = item(at: path)?.view as? GridItemView else { return true }
             return view.catches(view.convert(point, from: self))
+        }.map(groups.index(of:))
+    }
+
+    /// The item files dragged at `point` go onto: over its icon, its name or the gap between them
+    /// (one area, so a folder doesn't close and open again on the way from one to the other).
+    func dropItemIndex(at point: NSPoint) -> Int? {
+        indexPathsForVisibleItems().first { path in
+            guard let frame = layoutAttributesForItem(at: path)?.frame, frame.contains(point) else { return false }
+            guard let view = item(at: path)?.view as? GridItemView else { return true }
+            return view.catchRects.reduce(NSRect.null) { $0.union($1) }.contains(view.convert(point, from: self))
         }.map(groups.index(of:))
     }
 

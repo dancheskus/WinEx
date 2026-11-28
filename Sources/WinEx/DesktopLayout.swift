@@ -278,14 +278,46 @@ final class DesktopLayout {
         for name in names { expected[name] = until }
     }
 
+    /// Files that left the desktop (moved into a folder, to the Trash…): where they were and in
+    /// which fence, at which place in it — so one coming back (⌘Z, «Вернуть») takes its place
+    /// again, in its fence, as in Finder. Kept while WinEx runs, as the undo history is.
+    private struct Departed {
+        var position: [Double]?
+        var screen: String?
+        var fence: String?
+        var index: Int
+        var left: Date
+    }
+    private var departed: [String: Departed] = [:]
+
     func prune(keeping present: Set<String>) {
         let now = Date()
         expected = expected.filter { $0.value > now && !present.contains($0.key) }
         let names = present.union(expected.keys)
         let before = stored.positions.count
+        let fencesBefore = stored.fences
+        // Back again: its place and fence as they were (the fence still there, the place not taken
+        // by something stored meanwhile)
+        for name in present where stored.positions[name] == nil {
+            guard let was = departed.removeValue(forKey: name) else { continue }
+            stored.positions[name] = was.position
+            if let screen = was.screen { stored.screens = stored.screens ?? [:]; stored.screens?[name] = screen }
+            if let id = was.fence, let n = stored.fences?.firstIndex(where: { $0.id == id }), stored.fences?[n].members.contains(name) == false {
+                let members = stored.fences?[n].members ?? []
+                stored.fences?[n].members.insert(name, at: min(was.index, members.count))
+            }
+        }
+        // Gone: remembered before being forgotten
+        for name in Set(stored.positions.keys).union((stored.fences ?? []).flatMap(\.members)) where !names.contains(name) {
+            let fence = stored.fences?.first { $0.members.contains(name) }
+            departed[name] = Departed(position: stored.positions[name], screen: stored.screens?[name], fence: fence?.id,
+                                      index: fence?.members.firstIndex(of: name) ?? 0, left: now)
+        }
+        if departed.count > 500 {
+            for (name, _) in departed.sorted(by: { $0.value.left < $1.value.left }).prefix(departed.count - 500) { departed[name] = nil }
+        }
         stored.positions = stored.positions.filter { names.contains($0.key) }
         stored.screens = stored.screens?.filter { names.contains($0.key) }
-        let fencesBefore = stored.fences
         stored.fences = stored.fences?.map { fence in
             var fence = fence
             fence.members = fence.members.filter(names.contains)

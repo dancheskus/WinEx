@@ -297,7 +297,7 @@ final class TabItemView: NSView {
     }
 
     private let label = NSTextField(labelWithString: "")
-    private let iconView = NSImageView()
+    private let iconView = PlainImageView()
     private let closeButton = NSButton()
 
     init(tabID: UUID) {

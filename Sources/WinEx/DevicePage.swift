@@ -13,7 +13,7 @@ final class DevicePageView: NSView {
     var onOpen: ((URL) -> Void)?
 
     private(set) var udid: String?
-    private let picture = NSImageView()
+    private let picture = PlainImageView()
     private let nameLabel = NSTextField(labelWithString: "")
     private let modelLabel = NSTextField(labelWithString: "")
     private let storageBar = NSLevelIndicator()

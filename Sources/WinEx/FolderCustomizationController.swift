@@ -13,7 +13,7 @@ final class FolderCustomizationController: NSViewController, NSTextFieldDelegate
     }
 
     private let folder: URL
-    private let preview = NSImageView()
+    private let preview = PlainImageView()
     private let tagRow = NSStackView()
     private let emojiCatcher = NSTextField()
     private var clearButton: NSButton?

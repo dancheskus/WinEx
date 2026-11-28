@@ -75,6 +75,9 @@ enum Scenarios {
         "finderlook": finderLook,
         "openwith": openWith,
         "hitareas": hitAreas,
+        "dropfolder": dropOnFolder,
+        "dropdesktop": dropOnDesktopFolder,
+        "fencereturn": fenceReturn,
         "iteminfo": itemInfo,
         "desktophits": desktopHits,
         "crashoffer": crashOffer,
@@ -1806,6 +1809,151 @@ enum Scenarios {
                 s.note("  a small rectangle between two long-named items: selected \(grid.selectedIndexes.sorted())  expect []")
             }),
             (0.5, "done", {}),
+        ])
+    }
+
+    /// Files dragged onto a folder in a window (icon view, then the list): the folder is highlighted,
+    /// let go they move into it; which view the window gives the drag to at the folder's icon.
+    static func dropOnFolder(_ s: Scenario) {
+        let base = s.makeFiles(["a.txt", "b.txt", "box/", "box/inside.txt"], in: "dropfolder")
+        s.window?.navigate(to: base)
+        NSApp.activate(ignoringOtherApps: true)
+        s.window?.window?.makeKeyAndOrderFront(nil)
+        let drag = FakeDrag(urls: [base.appendingPathComponent("a.txt"), base.appendingPathComponent("b.txt")])
+        var boxView: GridItemView?
+        func shot(_ n: Int) {
+            if let window = s.window?.window { try? "\(window.windowNumber)".write(to: s.output.appendingPathComponent("tab-\(n)"), atomically: true, encoding: .utf8) }
+        }
+        s.run([
+            (0.8, "icons", { s.setViewMode(.largeIcons) }),
+            (1.0, "drag a.txt and b.txt over box", {
+                guard let grid = s.grid, let window = grid.window else { s.note("  (no grid)"); return }
+                let names = (0..<grid.numberOfItems(inSection: 0)).compactMap { (grid.item(at: IndexPath(item: $0, section: 0)) as? FileGridItem)?.textField?.stringValue }
+                guard let ib = names.firstIndex(of: "box"), let view = grid.item(at: IndexPath(item: ib, section: 0))?.view as? GridItemView else { s.note("  (no box) \(names)"); return }
+                boxView = view
+                let picture = view.pictureArea ?? view.iconBacking ?? view.bounds
+                let point = grid.convert(NSPoint(x: picture.midX, y: picture.midY), from: view)
+                func registered(_ v: NSView) -> [String] {
+                    (v.registeredDraggedTypes.isEmpty || v === grid ? [] : ["\(type(of: v))"]) + v.subviews.flatMap(registered)
+                }
+                // The window gives a drag to the deepest view under it that takes drags: none inside the grid
+                s.note("  views inside the grid taking drags: \(registered(grid))  expect []")
+                drag.location = grid.convert(point, to: nil)
+                drag.source = grid
+                _ = grid.draggingEntered(drag)
+                let updated = grid.draggingUpdated(drag)
+                if let icon = (grid.item(at: IndexPath(item: ib, section: 0)) as? FileGridItem)?.imageView?.image {
+                    for size in [64, 96, 128, 192, 256, 512] {
+                        let p = OpenFolderView.Parts(of: icon, pixels: size)
+                        s.note("  \(size): front top \(p?.frontTop ?? -1), bottom \(p?.bottom ?? -1), sides \(p?.left ?? -1)…\(p?.right ?? -1)")
+                    }
+                    let parts = OpenFolderView.Parts(of: icon, pixels: 192)
+                    for (name, part) in [("back", parts?.back), ("front", parts?.front)] {
+                        if let part, let png = NSBitmapImageRep(cgImage: part).representation(using: .png, properties: [:]) {
+                            try? png.write(to: s.output.appendingPathComponent("part-\(name).png"))
+                        }
+                    }
+                    s.note("  folder's parts: front top \(parts?.frontTop ?? -1), bottom \(parts?.bottom ?? -1), sides \(parts?.left ?? -1)…\(parts?.right ?? -1)")
+                }
+                s.note("  operation \(updated == .move ? "move" : "\(updated.rawValue)"), box highlighted \(view.isDropTarget), opening \(view.subviews.contains { $0 is OpenFolderView })  expect move, true, true")
+                _ = window
+            }),
+            (0.5, "open (shot 0)", { shot(0) }),
+            (0.3, "on through the gap to the name", {
+                guard let grid = s.grid, let view = boxView, let window = grid.window, let top = view.labelTop,
+                      let picture = view.pictureArea ?? view.iconBacking else { return }
+                let opening = view.subviews.first { $0 is OpenFolderView }
+                var same = true
+                for y in [(picture.minY + top) / 2, top - 6] {
+                    drag.location = grid.convert(grid.convert(NSPoint(x: picture.midX, y: y), from: view), to: nil)
+                    _ = grid.draggingUpdated(drag)
+                    same = same && view.isDropTarget && view.subviews.first(where: { $0 is OpenFolderView }) === opening
+                }
+                s.note("  still open, the same opening (no second animation): \(same)  expect true")
+                drag.location = grid.convert(grid.convert(NSPoint(x: picture.midX, y: picture.midY), from: view), to: nil)
+                _ = grid.draggingUpdated(drag)
+                _ = window
+            }),
+            (0.6, "drag leaves", {
+                s.grid?.draggingExited(drag)
+                s.note("  box highlighted \(boxView?.isDropTarget ?? true)  expect false")
+            }),
+            (0.6, "closed (shot 1)", {
+                shot(1)
+                s.note("  opening gone \(!(boxView?.subviews.contains { $0 is OpenFolderView } ?? true))  expect true")
+            }),
+            (0.5, "back over box, let go", {
+                guard let grid = s.grid else { return }
+                _ = grid.draggingEntered(drag)
+                s.note("  performed \(grid.performDragOperation(drag))  expect true")
+            }),
+            (1.5, "moved?", {
+                let fm = FileManager.default
+                s.note("  a.txt, b.txt in box: \(fm.fileExists(atPath: base.appendingPathComponent("box/a.txt").path)), \(fm.fileExists(atPath: base.appendingPathComponent("box/b.txt").path))  expect true, true")
+            }),
+            (0.8, "done", {}),
+        ])
+    }
+
+    /// A file dragged over a folder on the desktop (only hovering: nothing is dropped there): the
+    /// folder opens; dragged away, it closes. scripts/capture-window.sh dropdesktop 2
+    static func dropOnDesktopFolder(_ s: Scenario) {
+        let controller = DesktopController()
+        controller.show()
+        let file = s.makeFiles(["a.txt"], in: "dropdesktop").appendingPathComponent("a.txt")
+        let drag = FakeDrag(urls: [file])
+        func view() -> DesktopView? { NSApp.windows.compactMap { $0.contentView as? DesktopView }.first { $0.window?.screen == NSScreen.screens.first } }
+        func opening() -> Bool {
+            guard let view = view() else { return false }
+            func find(_ v: NSView) -> Bool { v is OpenFolderView || v.subviews.contains(where: find) }
+            return find(view)
+        }
+        func shot(_ n: Int) {
+            if let window = view()?.window { try? "\(window.windowNumber)".write(to: s.output.appendingPathComponent("tab-\(n)"), atomically: true, encoding: .utf8) }
+        }
+        s.run([
+            (1.5, "over a folder", {
+                guard let view = view() else { s.note("  (no desktop)"); return }
+                let folders = ((try? FileManager.default.contentsOfDirectory(at: DesktopView.desktopURL, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey])) ?? [])
+                    .filter { let v = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]); return v?.isDirectory == true && v?.isPackage != true }
+                guard let folder = folders.first(where: { view.debugCenter(of: $0.lastPathComponent) != nil }), let center = view.debugCenter(of: folder.lastPathComponent) else { s.note("  (no folder on the desktop)"); return }
+                drag.location = view.convert(center, to: nil)
+                let operation = view.draggingEntered(drag)
+                s.note("  operation \(operation == .move ? "move" : "\(operation.rawValue)"), opening \(opening())  expect move, true")
+            }),
+            (0.5, "open (shot 0)", { shot(0) }),
+            (0.5, "away", { view()?.draggingExited(drag) }),
+            (0.6, "closed (shot 1)", { shot(1); s.note("  opening gone \(!opening())  expect true") }),
+            (0.8, "done", { controller.hide() }),
+        ])
+    }
+
+    /// A file leaving the desktop (into a folder, to the Trash) and coming back (⌘Z): it's in its
+    /// fence again, where it was in it, and at its place; one never fenced gets its place back.
+    /// The layout alone, in the scenario's own settings (nothing on the real desktop moves).
+    static func fenceReturn(_ s: Scenario) {
+        let desktop = s.makeFiles([], in: "fencereturn")
+        let layout = DesktopLayout(desktop: desktop, screens: [.init(id: "S", size: CGSize(width: 1000, height: 800))])
+        layout.fences = [DesktopFence(title: "Ограда", screenID: "S", x: 100, y: 100, width: 300, height: 200, members: ["a.txt", "b.txt", "c.txt"])]
+        let loose = DesktopLayout.Place(point: CGPoint(x: 0.8, y: 0.3), screenID: "S")
+        layout.setPlace(loose, for: "d.txt")
+        let all: Set<String> = ["a.txt", "b.txt", "c.txt", "d.txt"]
+        s.run([
+            (0.2, "b.txt and d.txt leave", {
+                layout.prune(keeping: all.subtracting(["b.txt", "d.txt"]))
+                s.note("  fence \(layout.fences.first?.members ?? []), d.txt placed \(layout.place(for: "d.txt") != nil)  expect [a.txt, c.txt], false")
+            }),
+            (0.2, "they come back", {
+                layout.prune(keeping: all)
+                s.note("  fence \(layout.fences.first?.members ?? []), d.txt at its place \(layout.place(for: "d.txt") == loose)  expect [a.txt, b.txt, c.txt], true")
+            }),
+            (0.2, "a fence gone meanwhile", {
+                layout.prune(keeping: all.subtracting(["a.txt"]))
+                layout.fences = []
+                layout.prune(keeping: all)
+                s.note("  fences \(layout.fences.count), a.txt placed \(layout.place(for: "a.txt") != nil)  expect 0, false (a free cell, as a new file)")
+            }),
+            (0.2, "done", {}),
         ])
     }
 
@@ -3802,10 +3950,12 @@ enum Scenarios {
         }
         var draggingDestinationWindow: NSWindow? { nil }
         var draggingSourceOperationMask: NSDragOperation { [.copy, .move, .link, .generic] }
-        var draggingLocation: NSPoint { .zero }
+        var location = NSPoint.zero
+        var source: AnyObject?
+        var draggingLocation: NSPoint { location }
         var draggedImageLocation: NSPoint { .zero }
         var draggedImage: NSImage? { nil }
-        var draggingSource: Any? { nil }
+        var draggingSource: Any? { source }
         var draggingSequenceNumber: Int { 1 }
         func slideDraggedImage(to screenPoint: NSPoint) {}
         var draggingFormation: NSDraggingFormation = .default

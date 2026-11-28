@@ -33,12 +33,12 @@ final class PreviewPane: NSView {
         view?.shouldCloseWithWindow = true
         return view
     }()
-    private let iconView = NSImageView()
+    private let iconView = PlainImageView()
     /// The icon shown is a folder's.
     private var iconIsFolder = false
     /// Finder's frame around the preview: the page or picture fitted into it whole.
     private let previewBox = PreviewBox()
-    private let thumbnailView = NSImageView()
+    private let thumbnailView = PlainImageView()
     /// The thumbnail being made (a newer selection replaces it).
     private var thumbnailRequest: QLThumbnailGenerator.Request?
     /// Text files are shown as text, as in Finder: wrapped, scrolled, selectable.

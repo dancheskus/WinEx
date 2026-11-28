@@ -306,7 +306,7 @@ private final class SnapshotTile: NSView {
     static let pictureHeight: CGFloat = 124
     static let height: CGFloat = 214
     private let snapshot: DesktopSnapshots.Snapshot
-    private let picture = NSImageView()
+    private let picture = PlainImageView()
 
     init(_ snapshot: DesktopSnapshots.Snapshot) {
         self.snapshot = snapshot
@@ -376,7 +376,7 @@ private final class SnapshotTile: NSView {
               pictureRect.contains(convert(event.locationInWindow, from: nil)) else { return super.mouseDown(with: event) }
         // The picture, big, in a popover
         let size = NSSize(width: 640, height: (640 * preview.size.height / max(preview.size.width, 1)).rounded())
-        let big = NSImageView(frame: NSRect(origin: .zero, size: size))
+        let big = PlainImageView(frame: NSRect(origin: .zero, size: size))
         big.image = preview
         big.imageScaling = .scaleProportionallyUpOrDown
         let controller = NSViewController()

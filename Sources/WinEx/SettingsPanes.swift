@@ -78,7 +78,7 @@ final class SidebarSettingsView: NSView {
     private func row(_ title: String, symbol: String, on: Bool, _ change: @escaping (Bool) -> Void) {
         let checkbox = ClosureCheckbox(change)
         checkbox.state = on ? .on : .off
-        let icon = NSImageView(image: SidebarConfig.icon(symbol, pointSize: 14) ?? NSImage())
+        let icon = PlainImageView(image: SidebarConfig.icon(symbol, pointSize: 14) ?? NSImage())
         icon.contentTintColor = .secondaryLabelColor
         icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
         let label = NSTextField(labelWithString: title)
@@ -552,7 +552,7 @@ final class AppsSettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func appCell(_ url: URL) -> NSView {
-        let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: url.path))
+        let icon = PlainImageView(image: NSWorkspace.shared.icon(forFile: url.path))
         icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 18).isActive = true
         let name = NSTextField(labelWithString: OpenWithMenu.appName(url))
@@ -940,7 +940,7 @@ final class FenceSettingsView: NSView {
         snapshots.onResize = { [weak self] in self?.refit() }
 
         // Without WinEx's desktop there are no zones: everything below is locked, with a way there
-        let lockIcon = NSImageView(image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil) ?? NSImage())
+        let lockIcon = PlainImageView(image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil) ?? NSImage())
         lockIcon.contentTintColor = .secondaryLabelColor
         let lockText = NSTextField(wrappingLabelWithString: L("Зоны и снимки работают на рабочем столе WinEx, а он сейчас выключен."))
         lockText.preferredMaxLayoutWidth = 440

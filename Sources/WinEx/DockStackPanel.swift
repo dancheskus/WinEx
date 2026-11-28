@@ -1130,7 +1130,7 @@ enum DockTileArrow {
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        panel.contentView = NSImageView(image: picture(side: frame.width))
+        panel.contentView = PlainImageView(image: picture(side: frame.width))
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.15; panel.animator().alphaValue = 1 }

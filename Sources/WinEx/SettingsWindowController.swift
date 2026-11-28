@@ -30,7 +30,7 @@ final class SettingsWindowController: NSWindowController {
     // Клавиатура
     private lazy var keysTable = KeyboardModesView(rows: KeyboardModesView.allRows, windowsKeys: Settings.windowsKeys)
     // Доступ
-    private let accessIcon = NSImageView()
+    private let accessIcon = PlainImageView()
     private let accessTitle = NSTextField(labelWithString: "")
     private let accessHint = SettingsForm.hint("")
     private let accessButton = NSButton(title: L("Открыть настройки «Полный доступ к диску»…"), target: nil, action: nil)

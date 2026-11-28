@@ -519,7 +519,7 @@ final class CommandButton: NSView {
         toolTip = tip
         setAccessibilityRole(.button)
         setAccessibilityLabel(title ?? tip)
-        let icon = NSImageView(image: SidebarConfig.icon(symbol, pointSize: 15) ?? NSImage())
+        let icon = PlainImageView(image: SidebarConfig.icon(symbol, pointSize: 15) ?? NSImage())
         icon.contentTintColor = .labelColor
         var views: [NSView] = [icon]
         if let title {
@@ -528,7 +528,7 @@ final class CommandButton: NSView {
             views.append(label)
         }
         if menu {
-            let chevron = NSImageView(image: NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            let chevron = PlainImageView(image: NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold)) ?? NSImage())
             chevron.contentTintColor = .secondaryLabelColor
             views.append(chevron)

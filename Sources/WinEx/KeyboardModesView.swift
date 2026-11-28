@@ -275,7 +275,7 @@ private final class ColumnHeader: NSView {
     var isChosen = false { didSet { refresh() } }
     var isHovered = false { didSet { refresh() } }
     private let title: NSTextField
-    private let icon = NSImageView()
+    private let icon = PlainImageView()
 
     init(symbol: String, title text: String) {
         title = NSTextField(labelWithString: text)

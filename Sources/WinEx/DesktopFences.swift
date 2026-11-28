@@ -907,6 +907,6 @@ final class FencePassThroughView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-final class FencePassThroughImageView: NSImageView {
+final class FencePassThroughImageView: PlainImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

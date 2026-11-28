@@ -588,7 +588,7 @@ final class DeviceFilesView: NSScrollView, NSOutlineViewDataSource, NSOutlineVie
         cell.textField = label
         var leading = cell.leadingAnchor
         if let icon {
-            let image = NSImageView(image: icon)
+            let image = PlainImageView(image: icon)
             image.imageScaling = .scaleProportionallyUpOrDown
             image.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(image)
@@ -1000,7 +1000,7 @@ private final class DeviceIconGrid: NSCollectionView, DevicePreviewHost {
 /// An icon with its name under it (two lines at most), a rounded highlight when selected.
 private final class DeviceIconItem: NSCollectionViewItem {
     static let identifier = NSUserInterfaceItemIdentifier("deviceIcon")
-    private let picture = NSImageView()
+    private let picture = PlainImageView()
     private let label = NSTextField(wrappingLabelWithString: "")
     private let highlight = NSView()
 
