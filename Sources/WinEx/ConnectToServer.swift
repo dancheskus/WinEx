@@ -11,10 +11,14 @@ final class ConnectToServerWindow: NSWindowController, NSTableViewDataSource, NS
     private(set) static var shared: ConnectToServerWindow?
 
     /// Shows the window; `onConnect` gets the address chosen.
-    static func show(onConnect: @escaping @MainActor (String) -> Void) {
+    static func show(prefilled: String? = nil, onConnect: @escaping @MainActor (String) -> Void) {
         let controller = shared ?? ConnectToServerWindow()
         shared = controller
         controller.onConnect = onConnect
+        if let prefilled {
+            controller.address.stringValue = prefilled
+            controller.updateButtons()
+        }
         if controller.window?.isVisible != true { controller.window?.center() }
         NSApp.activate()
         controller.showWindow(nil)
@@ -44,10 +48,13 @@ final class ConnectToServerWindow: NSWindowController, NSTableViewDataSource, NS
         recent = [address] + recent.filter { $0.caseInsensitiveCompare(address) != .orderedSame }
     }
 
-    /// "nas.local" → "smb://nas.local", as Finder takes it.
-    static func normalized(_ text: String) -> String {
+    /// "nas.local" → "smb://nas.local", as Finder takes it; "user@host:path" (as scp takes it) →
+    /// "ssh://user@host/path" (while SSH folders are switched on in Settings).
+    static func normalized(_ text: String, ssh: Bool = Settings.sshFolders) -> String {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty || text.contains("://") ? text : "smb://" + text
+        if text.isEmpty || text.contains("://") { return text }
+        if ssh, let address = SSHAddress(text) { return address.url.absoluteString }
+        return "smb://" + text
     }
 
     // MARK: Window
@@ -77,7 +84,9 @@ final class ConnectToServerWindow: NSWindowController, NSTableViewDataSource, NS
         address.numberOfVisibleItems = 10
         address.addItems(withObjectValues: Self.recent)
         address.stringValue = Self.recent.first ?? "smb://"
-        address.placeholderString = L("Например: smb://NAS.local или afp://192.168.1.10/Share")
+        address.placeholderString = Settings.sshFolders
+            ? L("Например: smb://NAS.local, afp://192.168.1.10/Share или ssh://user@host/path")
+            : L("Например: smb://NAS.local или afp://192.168.1.10/Share")
         address.target = self
         address.action = #selector(addressChanged(_:))
         address.delegate = self

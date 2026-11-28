@@ -62,7 +62,16 @@ scripts/run-scenario.sh undo       # a scenario inside the app: undo, newfolder,
                                    # terminal, session; mousedrag — with the real mouse, together with
                                    # scripts/mouse-drag-check.swift
 scripts/capture-window.sh settings 7   # photographs the windows a scenario shows (build/scenario-<name>/)
+scripts/ssh-test-server.sh && scripts/run-scenario.sh ssh 400   # SSH folders against a throwaway
+                                   # server in Docker (keys, passwords, host keys); …ssh-test-server.sh stop
 ```
+
+SSH folders are mounted by `Resources/rclone/rclone` (rebuilt with `scripts/build-rclone.sh`):
+it logs in over SFTP and serves the folder as NFS on 127.0.0.1, which macOS mounts itself.
+A server with SFTP turned off: its own sftp-server is started over SSH, or — none there — WinEx
+copies OpenSSH's (`Resources/sftp-server`, static Linux builds by `scripts/build-sftp-server.sh`)
+into `~/.winex` on the server and starts that. SSH folders are experimental: off by default
+(Settings ▸ General ▸ «Папки по SSH (экспериментально)»), not offered by the setup wizard.
 
 Scenarios exist in debug builds only: the app drives itself from the inside (no real mouse or
 keyboard), writes a log and quits. A scenario has its own settings — your WinEx settings and the

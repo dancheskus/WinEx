@@ -42,6 +42,10 @@ final class DrivesView: NSScrollView {
                 self.reload()
             }
         }
+        observers.add(ServerLook.didChange) { [weak self] in
+            guard let self, !self.isHidden else { return }
+            self.reload()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -73,8 +77,9 @@ final class DrivesView: NSScrollView {
             guard volume.network, let server = Places.serverURL(ofVolume: volume.url) else { drives.append(volume); continue }
             if servers[server.absoluteString] != nil { continue }
             servers[server.absoluteString] = drives.count
-            drives.append(Drive(url: server, name: Places.serverName(of: server) ?? volume.name,
-                                icon: NSWorkspace.shared.icon(for: UTType("com.apple.xserve") ?? .volume), total: nil, free: nil,
+            drives.append(Drive(url: server, name: ServerLook.name(of: server),
+                                icon: ServerLook.largeImage(of: server, size: 64)
+                                    ?? NSWorkspace.shared.icon(for: UTType("com.apple.xserve") ?? .volume), total: nil, free: nil,
                                 ejectable: true, network: true, sizeURL: volume.url))
         }
         rebuildTiles()

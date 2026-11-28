@@ -267,7 +267,8 @@ final class PreviewPane: NSView {
         preview?.removeFromSuperview()
         previewBox.isHidden = true
         iconView.isHidden = urls.isEmpty
-        guard let url else { return }
+        // (A server's /proc, /sys, /dev: reading one of those "files" may never end)
+        guard let url, !SSHFolders.isSystemPseudoFile(url) else { return }
         // The page or picture is coming: no icon before it (it was a blink); the icon only if
         // there's none, or it's slow
         iconView.isHidden = true

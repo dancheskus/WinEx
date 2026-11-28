@@ -21,7 +21,7 @@ final class FolderCustomizationController: NSViewController, NSTextFieldDelegate
     private var tags: [FileTags.Tag]
 
     /// SF Symbols in Finder's sections (missing names are skipped).
-    private static let symbolSections: [(String, [String])] = [
+    static let symbolSections: [(String, [String])] = [
         (L("Люди"), ["person.fill", "person.2.fill", "person.crop.circle", "figure.stand", "figure.stand.dress", "figure.child",
                   "figure", "figure.2", "figure.2.and.child.holdinghands", "figure.and.child.holdinghands", "figure.arms.open", "figure.2.arms.open",
                   "accessibility", "face.smiling.inverse", "brain", "brain.head.profile.fill", "eye", "eye.circle.fill",
@@ -199,10 +199,15 @@ final class FolderCustomizationController: NSViewController, NSTextFieldDelegate
     // MARK: - Symbols
 
     private func symbolGrid() -> NSView {
+        Self.symbolGrid(Self.symbolSections, target: self, action: #selector(pickSymbol(_:)))
+    }
+
+    /// Finder's grid of symbols under their section headers; each button's identifier is its symbol.
+    static func symbolGrid(_ sections: [(String, [String])], target: AnyObject, action: Selector) -> NSView {
         // Six columns 44 pt apart after two narrow empty ones: the headers start after the first, the symbols after both
         let columns = 6
         var rows: [[NSView]] = []
-        for (title, symbols) in Self.symbolSections {
+        for (title, symbols) in sections {
             let header = NSTextField(labelWithString: title)
             header.font = .systemFont(ofSize: 13, weight: .semibold)
             rows.append([NSGridCell.emptyContentView, header] + Array(repeating: NSGridCell.emptyContentView, count: columns))
@@ -210,7 +215,7 @@ final class FolderCustomizationController: NSViewController, NSTextFieldDelegate
             for name in symbols {
                 guard let image = NSImage(systemSymbolName: name, accessibilityDescription: name) else { continue }
                 let button = NSButton(image: image.withSymbolConfiguration(.init(pointSize: 18, weight: .regular)) ?? image,
-                                      target: self, action: #selector(pickSymbol(_:)))
+                                      target: target, action: action)
                 button.isBordered = false
                 button.identifier = NSUserInterfaceItemIdentifier(name)
                 button.toolTip = name

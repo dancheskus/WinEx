@@ -172,6 +172,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         }
         observers.add(.folderViewDefaultsChanged) { [weak self] in self?.showFolderView() }
         observers.add(NetworkBrowser.didChange) { [weak self] in if self?.location == .network { self?.reload() } }
+        observers.add(ServerLook.didChange) { [weak self] in if self?.location == .network { self?.reload() } }
+        // A server connected or disconnected (an SSH folder's going says nothing to the system)
+        observers.add(ServerShares.connectionsChanged) { [weak self] in
+            if self?.location == .network { self?.reload() }
+            // (A server's page says when its SSH folders wait for it)
+            if case .server = self?.location { self?.updatePlaceBar() }
+        }
         // A server's list marks which of its shares are mounted
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
             observers.add(name, center: NSWorkspace.shared.notificationCenter) { [weak self] in
@@ -617,7 +624,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private func showNetworkServers() {
         // Finder's server picture
         let icon = NSWorkspace.shared.icon(for: UTType("com.apple.xserve") ?? .volume)
-        allItems = NetworkBrowser.shared.serversWithConnected.map { FileItem(virtual: $0.name, url: $0.url, icon: icon, kind: L("Сервер (%@)", $0.url.scheme?.uppercased() ?? "")) }
+        allItems = NetworkBrowser.shared.serversWithConnected.map {
+            FileItem(virtual: $0.name, url: $0.url, icon: ServerLook.largeImage(of: $0.url, size: 64) ?? icon,
+                     kind: L("Сервер (%@)", $0.url.scheme?.uppercased() ?? ""))
+        }
         allItemsOrder = nil
         errorMessage = nil
     }
@@ -668,13 +678,38 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     /// The bar above the list: the Trash's "Очистить"; a server's login and "Отключить".
+    /// A share or SSH folder of the shown server being connected: the bar says so meanwhile.
+    var connecting: String? {
+        didSet { updatePlaceBar() }
+    }
+
     private func updatePlaceBar() {
         var shown = true
+        if let connecting, case .server = location {
+            placeBar.show(L("Подключение к «%@»…", connecting), emphasized: false, buttons: [])
+            placeBar.isHidden = false
+            placeBarHeight.constant = PlaceBar.height
+            return
+        }
+        // SSH folders waiting for their server (WinEx starting, the connection lost)
+        if case .server(let server) = location, let note = SSHMounter.waitingNote(for: server) {
+            placeBar.show(note, emphasized: false, buttons: [])
+            placeBar.isHidden = false
+            placeBarHeight.constant = PlaceBar.height
+            return
+        }
         switch location {
         case .trash:
             placeBar.show(L("Корзина"), emphasized: true, buttons: [
                 PlaceBar.Button(title: L("Очистить"), toolTip: L("Удалить навсегда всё, что лежит в Корзине"),
                                 enabled: errorMessage == nil && !allItems.isEmpty) { [weak self] in self?.emptyTrash(nil) },
+            ])
+        case .network:
+            // A way in besides ⌘K: SMB, AFP, SSH
+            placeBar.show(L("Серверы в сети и подключённые"), emphasized: false, buttons: [
+                PlaceBar.Button(title: L("Подключиться к серверу…"), toolTip: Settings.sshFolders ? L("smb://, afp:// или ssh:// (⌘K)") : L("smb:// или afp:// (⌘K)"), enabled: true) { [weak self] in
+                    self?.connectToServer(nil)
+                },
             ])
         case .server(let server):
             let connectAs = PlaceBar.Button(title: L("Подключиться как…"), toolTip: nil, enabled: true) { [weak self] in
@@ -860,9 +895,14 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         } else if location == .network {
             emptyState.show(L("Серверы не найдены"), detail: L("Подключиться к серверу по адресу — ⌘K."))
         } else if case .server(let server) = location {
-            if case .failed = serverLogin {
+            if case .failed = serverLogin, Places.isSSH(server) {
+                // An SSH computer lists the folders connected on it: none yet
+                emptyState.show(L("Нет подключённых папок"),
+                                detail: L("Подключите папку на «%@» по SSH — например, ssh://user@%@/path.", ServerLook.name(of: server), server.host(percentEncoded: false) ?? ""),
+                                button: L("Подключить папку…")) { ExplorerWindowController.connectToServer(prefilled: server.absoluteString) }
+            } else if case .failed = serverLogin {
                 emptyState.show(L("Нет списка общих папок"),
-                                detail: L("Чтобы увидеть папки «%@», подключитесь к нему.", Places.serverName(of: server) ?? ""),
+                                detail: L("Чтобы увидеть папки «%@», подключитесь к нему.", ServerLook.name(of: server)),
                                 button: L("Подключиться как…")) { [weak self] in self?.showServerShares(server, login: .ask) }
             } else {
                 emptyState.isHidden = true
@@ -881,11 +921,23 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                 }
             }
         } else if !loader.isWaiting {
+            loadingNotice?.cancel()
             emptyState.show(location == .trash ? L("Корзина пуста") : L("Эта папка пуста"))
         } else {
             emptyState.isHidden = true
+            // A slow folder (a server's): «Загрузка…» once it has taken a moment, not a blank window
+            loadingNotice?.cancel()
+            let notice = DispatchWorkItem { [weak self] in
+                guard let self, self.loader.isWaiting, self.items.isEmpty else { return }
+                self.emptyState.show(L("Загрузка…"))
+            }
+            loadingNotice = notice
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: notice)
         }
     }
+
+    /// Shows «Загрузка…» for a folder still being read.
+    private var loadingNotice: DispatchWorkItem?
 
     private func updateStatus() {
         guard drivesView.isHidden, devicePage.isHidden else { return }  // "Этот Mac" keeps its own status
@@ -987,6 +1039,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     @objc private func doubleClicked(_ sender: Any?) {
         guard groups.index(forRow: tableView.clickedRow) != nil else { return }
         openSelected(sender)
+    }
+
+    /// ⌘K's window, from the "Сеть" page.
+    @objc func connectToServer(_ sender: Any?) {
+        (view.window?.windowController as? ExplorerWindowController)?.connectToServer(prefilled: nil)
     }
 
     @objc func openSelected(_ sender: Any?) {
@@ -1462,6 +1519,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                 menu.insertItem(reveal, at: open + 1)
             }
         } else {
+            if location == .network {
+                add(L("Подключиться к серверу…"), #selector(connectToServer(_:)))
+                menu.addItem(.separator())
+            }
             // A server, as in Finder: «Извлечь «NAS»» first
             if case .server = location, case .connected = serverLogin {
                 add(L("Извлечь «%@»", menuName(location?.title ?? "")), #selector(disconnectFromServer(_:)))
@@ -1940,7 +2001,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     private func image(for file: FileItem) -> NSImage {
         // Small icons: previews too, as in Finder's lists — for pictures, videos and PDFs
-        guard !file.isFolder, !AliasIcon.isContainer(file),
+        guard !file.isFolder, !AliasIcon.isContainer(file), !SSHFolders.isSystemPseudoFile(file.url),
               viewMode.usesThumbnails || Self.hasSmallPreview(AliasIcon.previewSource(file)) else { return quickIcon(file) }
         let side = viewMode.iconSize
         let key = thumbnailKey(file, side: side)

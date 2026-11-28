@@ -222,7 +222,14 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         sidebar.topInset = barHeight
         sidebar.onSelect = { [weak self] url in
             guard let self else { return }
-            navigate(to: url)
+            // An SSH computer with one folder connected: that folder, not a list of one
+            if Places.isSSH(url), Places.isServerRoot(url), let only = SSHFolders.onlyFolder(on: url) {
+                // Mounted: straight in; else its server's page says «Подключение…» meanwhile
+                if SSHMounter.existingMount(for: only) == nil { navigate(to: url) }
+                fileList(fileList, open: only.url, in: .current)
+            } else {
+                navigate(to: url)
+            }
             // Like Finder: after picking a place, the keyboard works on its files (⌘V, arrows…)
             self.window?.makeFirstResponder(fileList.focusView)
         }
@@ -361,6 +368,17 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         commandBar.onCustomize = { [weak self] in self?.customizeCommandBar(nil) }
         commandBar.onHide = { [weak self] in self?.toggleCommandBar(nil) }
         windowObservers.add(FileClipboard.didChange) { [weak self] in self?.updateCommandBar() }
+        // An SSH folder connected again at launch: tabs that were in it go back there
+        NotificationCenter.default.addObserver(forName: SSHMounter.restored, object: nil, queue: .main) { [weak self] note in
+            guard let volume = note.object as? URL, let server = note.userInfo?["server"] as? URL else { return }
+            MainActor.assumeIsolated { self?.returnToSSHFolder(volume, of: server) }
+        }
+        // A server renamed or given an icon: its tabs and the window's title follow
+        windowObservers.add(ServerLook.didChange) { [weak self] in
+            guard let self else { return }
+            self.tabBar.reload()
+            self.window?.title = self.selectedTab.title
+        }
         windowObservers.add(.commandBarSettingChanged) { [weak self] in
             guard let self else { return }
             updateCommandBarShown()
@@ -652,8 +670,22 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     @objc func connectToServer(_ sender: Any?) {
+        connectToServer(prefilled: nil)
+    }
+
+    /// ⌘K with an address in it (an SSH computer's «Подключиться как…»), from the front window.
+    static func connectToServer(prefilled: String) {
+        let front = NSApp.keyWindow?.windowController as? ExplorerWindowController ?? AppDelegate.shared.windowControllers.first
+        if let front { front.connectToServer(prefilled: prefilled) } else {
+            NetworkMounter.askAndMount(prefilled: prefilled) { mounted in
+                if let mounted { _ = AppDelegate.shared.openWindow(at: mounted) }
+            }
+        }
+    }
+
+    func connectToServer(prefilled: String?) {
         // (The window may be gone by the time the server answers: then a new one shows it)
-        NetworkMounter.askAndMount { [weak self] mounted in
+        NetworkMounter.askAndMount(prefilled: prefilled) { [weak self] mounted in
             guard let mounted else { return }
             if let self, self.window?.isVisible == true {
                 self.navigate(to: mounted)
@@ -668,9 +700,52 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     @objc func goToTrash(_ sender: Any?) { navigate(to: Places.trashURL) }
     @objc func openAirDrop(_ sender: Any?) { Places.openAirDrop() }
 
-    /// The server's last share was ejected: its tabs show "Сеть" instead of a list of nothing.
-    func leaveServer(_ server: URL) {
+    /// Tabs showing an SSH computer because its folder wasn't connected when they opened: back
+    /// in that folder (where they were in it) now that it is.
+    func returnToSSHFolder(_ volume: URL, of server: URL) {
+        let volumePath = volume.standardizedFileURL.path
+        var changed = false
         for (index, tab) in tabs.enumerated() where tab.location == .server(server) {
+            let was = SSHFolders.waitingTabs.first { $0.value == server && ($0.key == volumePath || $0.key.hasPrefix(volumePath + "/")) }
+            if let was { SSHFolders.waitingTabs[was.key] = nil }
+            let target = was.map { URL(fileURLWithPath: $0.key) }.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } ?? volume
+            tab.replace(with: target)
+            changed = true
+            if index == selectedIndex { showSelectedTab() }
+        }
+        if changed { tabBar.reload() }
+        // A tab that stayed in it while it was connected again (its rclone had gone): shown anew
+        if !changed, selectedTab.url.isFileURL {
+            let path = selectedTab.url.standardizedFileURL.path
+            if path == volumePath || path.hasPrefix(volumePath + "/") { showSelectedTab() }
+        }
+    }
+
+    /// An SSH folder lost (its server out of reach): its tabs wait on the server's page, which
+    /// says so, and come back to where they were when it's connected again (returnToSSHFolder).
+    func waitForServer(_ server: URL, volume: URL) {
+        let root = volume.standardizedFileURL.path
+        var changed = false
+        for (index, tab) in tabs.enumerated() where tab.url.isFileURL {
+            let path = tab.url.standardizedFileURL.path
+            guard path == root || path.hasPrefix(root + "/") else { continue }
+            SSHFolders.waitingTabs[path] = server
+            tab.replace(with: server)
+            changed = true
+            if index == selectedIndex { showSelectedTab() }
+        }
+        if changed { tabBar.reload() }
+    }
+
+    /// The server's last share was ejected: its tabs show "Сеть" instead of a list of nothing.
+    func leaveServer(_ server: URL, volumes: [URL] = []) {
+        let paths = volumes.map(\.standardizedFileURL.path)
+        func inShare(_ tab: ExplorerTab) -> Bool {
+            guard tab.url.isFileURL else { return false }
+            let path = tab.url.standardizedFileURL.path
+            return paths.contains { path == $0 || path.hasPrefix($0 + "/") }
+        }
+        for (index, tab) in tabs.enumerated() where tab.location == .server(server) || inShare(tab) {
             tab.navigate(to: Places.networkURL)
             if index == selectedIndex { showSelectedTab() }
         }
@@ -678,6 +753,10 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     func navigate(to url: URL) {
+        // An SSH folder is mounted, never handed to macOS (Terminal takes ssh:// links)
+        if Places.isSSH(url), !Places.listsShares(url) {
+            return fileList(fileList, open: url, in: .current)
+        }
         guard Location(url).isBrowsable else {
             NSWorkspace.shared.open(url)
             return
@@ -1217,7 +1296,11 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             if !Places.isServerRoot(url), let mounted = NetworkMounter.existingMount(for: url) {
                 return fileList(list, open: mounted, in: target)
             }
+            // (Seconds for a server far away or slow: the server's page says it's connecting)
+            let name = SSHAddress(url: url)?.displayName ?? Places.shareName(of: url)
+            list.connecting = name.isEmpty ? Places.serverName(of: url) : name
             NetworkMounter.mount(url) { [weak self] mounted in
+                list.connecting = nil
                 guard let self, let mounted else { return }
                 self.fileList(list, open: mounted, in: target)
             }

@@ -26,8 +26,11 @@ enum Places {
         return components.url ?? computerURL
     }
 
-    /// smb:// / afp:// server addresses (items of the "Сеть" location).
-    static func isServer(_ url: URL) -> Bool { ["smb", "afp", "nfs", "ftp"].contains(url.scheme ?? "") }
+    /// smb:// / afp:// server addresses (items of the "Сеть" location), and ssh:// computers.
+    static func isServer(_ url: URL) -> Bool { ["smb", "afp", "nfs", "ftp", "ssh", "sftp"].contains(url.scheme ?? "") }
+
+    /// A computer reached over SSH (its folders are mounted by WinEx's rclone, over NFS).
+    static func isSSH(_ url: URL) -> Bool { url.scheme == "ssh" || url.scheme == "sftp" }
 
     // MARK: Trash
 
@@ -198,17 +201,22 @@ enum Places {
 
     /// A server's address with no share: shown as a list of its shares.
     static func isServerRoot(_ url: URL) -> Bool {
-        isServer(url) && url.host != nil && (url.path.isEmpty || url.path == "/")
+        // (For SSH "/" is a folder — the server's root — and only no path at all is the server)
+        isServer(url) && url.host != nil && (url.path.isEmpty || url.path == "/" && !isSSH(url))
     }
 
     /// A whole SMB or AFP server: shown as the list of its shares (other kinds mount as given).
+    /// An SSH computer is shown as the list of the folders connected on it.
     static func listsShares(_ url: URL) -> Bool {
-        ["smb", "afp"].contains(url.scheme ?? "") && isServerRoot(url)
+        ["smb", "afp", "ssh"].contains(url.scheme ?? "") && isServerRoot(url)
     }
 
-    /// The same server, however it's spelled (by name, Bonjour name, case).
+    /// The same server, however it's spelled (by name, Bonjour name, case). A computer's SSH
+    /// folders are a place of their own, apart from its file sharing (and SSH on another port
+    /// is another place).
     static func sameServer(_ a: URL, _ b: URL) -> Bool {
-        guard let x = serverName(of: a), let y = serverName(of: b) else { return false }
+        guard let x = serverName(of: a), let y = serverName(of: b), isSSH(a) == isSSH(b) else { return false }
+        if isSSH(a), (a.port ?? 22) != (b.port ?? 22) { return false }
         return x.caseInsensitiveCompare(y) == .orderedSame
     }
 
@@ -216,7 +224,8 @@ enum Places {
     /// (From the mount table: a share whose server is gone doesn't hold anything up.)
     static func mountedShares() -> [(volume: URL, remount: URL)] {
         MountTable.networkMounts().compactMap { mount in
-            guard !mount.isHidden, let remount = mount.remount else { return nil }
+            // (WinEx's SSH folders are hidden from Finder, not from WinEx)
+            guard let remount = mount.remount, !mount.isHidden || isSSH(remount) else { return nil }
             return (mount.volume, remount)
         }
     }
@@ -253,6 +262,17 @@ enum Places {
     }
 
     static func unmount(_ volume: URL) {
+        if let share = MountTable.networkMount(at: volume), let remount = share.remount, isSSH(remount) {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let done = SSHMounter.unmount(volume)
+                DispatchQueue.main.async {
+                    // (A hidden volume: the system says nothing of it going)
+                    NotificationCenter.default.post(name: ServerShares.connectionsChanged, object: nil)
+                    if !done { NSSound.beep() }
+                }
+            }
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try NSWorkspace.shared.unmountAndEjectDevice(at: volume)
@@ -266,9 +286,17 @@ enum Places {
     /// forgotten, and windows showing it go to "Сеть" — as Finder does.
     @MainActor
     static func disconnect(_ server: URL) {
-        for share in mountedShares(on: server) { unmount(share.volume) }
+        let shares = mountedShares(on: server)
+        // (Other apps with its files open lose them: the user is asked first)
+        if isSSH(server) {
+            guard SSHMounter.mayLeave(shares.map(\.volume), quitting: false) else { return }
+            SSHMounter.stopWaiting(on: server)
+        }
+        // Tabs leave first: one showing a share's folder would hold it, and it wouldn't eject
+        for controller in AppDelegate.shared.windowControllers { controller.leaveServer(server, volumes: shares.map(\.volume)) }
+        for share in shares { unmount(share.volume) }
+        if isSSH(server) { SSHFolders.remove(on: server) }
         ServerShares.setConnected(server, false)
-        for controller in AppDelegate.shared.windowControllers { controller.leaveServer(server) }
     }
 }
 
@@ -300,10 +328,43 @@ enum MountTable {
         return (0..<Int(min(filled, Int32(capacity)))).compactMap { index in
             var entry = table[index]
             let type = string(&entry.f_fstypename)
-            guard networkTypes.contains(type) else { return nil }
-            return Mount(volume: URL(fileURLWithPath: string(&entry.f_mntonname), isDirectory: true),
+            let source = string(&entry.f_mntfromname)
+            let volume = string(&entry.f_mntonname)
+            let remount: URL?
+            if let ssh = sshAddress(source: source, volume: volume) {
+                // An SSH folder (WinEx's rclone, over NFS from 127.0.0.1): its address, as WinEx noted it
+                remount = ssh
+            } else if networkTypes.contains(type) {
+                remount = remountURL(type: type, from: source)
+            } else {
+                return nil
+            }
+            return Mount(volume: URL(fileURLWithPath: volume, isDirectory: true),
                          isHidden: entry.f_flags & UInt32(MNT_DONTBROWSE) != 0,
-                         remount: remountURL(type: type, from: string(&entry.f_mntfromname)))
+                         remount: remount)
+        }
+    }
+
+    /// An SSH folder's address: what WinEx noted when it mounted it there (or a source given as
+    /// `ssh://…`).
+    static func sshAddress(source: String, volume: String) -> URL? {
+        if source.lowercased().hasPrefix("ssh://"), let url = URL(string: source) { return url }
+        return SSHFolders.registeredAddress(atMountPoint: volume)
+    }
+
+    /// Something is mounted right at `url` (asked of the mount table: never waits for a server).
+    static func isMountPoint(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        let count = getfsstat(nil, 0, MNT_NOWAIT)
+        guard count > 0 else { return false }
+        let capacity = Int(count) + 8
+        let table = UnsafeMutablePointer<statfs>.allocate(capacity: capacity)
+        defer { table.deallocate() }
+        let filled = getfsstat(table, Int32(capacity * MemoryLayout<statfs>.stride), MNT_NOWAIT)
+        guard filled > 0 else { return false }
+        return (0..<Int(min(filled, Int32(capacity)))).contains { index in
+            var entry = table[index]
+            return URL(fileURLWithPath: string(&entry.f_mntonname)).standardizedFileURL.path == path
         }
     }
 
@@ -400,6 +461,7 @@ enum ServerShares {
     /// Reads the list in the background; `nil` when the server didn't let us in (or the login was cancelled).
     @MainActor
     static func list(_ server: URL, login: Login, completion: @escaping @MainActor (Listing?) -> Void) {
+        if Places.isSSH(server) { return sshListing(server, login: login, completion: completion) }
         guard let key = Places.serverName(of: server)?.lowercased() else { return completion(nil) }
         // The user it's mounted as, so the same account is used
         let mountedUser = Places.mountedShares(on: server).lazy.compactMap { $0.remount.user(percentEncoded: true) }.first
@@ -438,6 +500,31 @@ enum ServerShares {
             return Share(name: name, volume: volume, url: components.url ?? server)
         }
         return Listing(shares: shares, user: user)
+    }
+
+    /// An SSH computer's "shares": the folders connected on it (mounted now or remembered), read
+    /// here — nothing to ask the server. «Подключиться как…» opens ⌘K with its address.
+    @MainActor
+    private static func sshListing(_ server: URL, login: Login, completion: @escaping @MainActor (Listing?) -> Void) {
+        if login == .ask {
+            completion(nil)
+            ExplorerWindowController.connectToServer(prefilled: server.absoluteString)
+            return
+        }
+        var folders = SSHFolders.folders(on: server)
+        let mounted = Places.mountedShares(on: server)
+        for share in mounted {
+            if let address = SSHAddress(url: share.remount), !folders.contains(where: { $0.isSameFolder(as: address) }) {
+                folders.append(address)
+            }
+        }
+        guard !folders.isEmpty else { return completion(nil) }
+        let shares = folders.map { folder in
+            Share(name: folder.folderTitle,
+                  volume: mounted.first { SSHAddress(url: $0.remount)?.isSameFolder(as: folder) == true }?.volume,
+                  url: folder.url)
+        }
+        completion(Listing(shares: shares, user: folders.compactMap(\.user).first))
     }
 
     /// NetAuth's share list → the names of the disk shares (not IPC$ and other hidden ones).
@@ -565,7 +652,7 @@ enum ServerReachability {
             // A Bonjour name: found the way Finder finds it, on the network the Mac is on
             endpoint = .service(name: String(host.dropLast(type.key.count)), type: type.value, domain: "local.", interface: nil)
         } else {
-            let standard: Int = server.scheme == "afp" ? 548 : server.scheme == "nfs" ? 2049 : 445
+            let standard: Int = server.scheme == "afp" ? 548 : server.scheme == "nfs" ? 2049 : Places.isSSH(server) ? 22 : 445
             endpoint = .hostPort(host: .init(host), port: NWEndpoint.Port(rawValue: UInt16(server.port ?? standard)) ?? 445)
         }
         let connection = NWConnection(to: endpoint, using: .tcp)
@@ -608,9 +695,9 @@ final class NetworkBrowser {
     var serversWithConnected: [Server] {
         var result = servers
         for share in Places.mountedShares() {
-            guard let root = Places.serverRoot(share.remount), let name = Places.serverName(of: root),
+            guard let root = Places.serverRoot(share.remount), Places.serverName(of: root) != nil,
                   !result.contains(where: { Places.sameServer($0.url, root) }) else { continue }
-            result.append(Server(name: name, url: root))
+            result.append(Server(name: ServerLook.name(of: root), url: root))
         }
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -639,10 +726,16 @@ final class NetworkBrowser {
         found[type] = names
         // One entry per server; prefer SMB, like Finder
         var byName: [String: Server] = [:]
-        for name in found["_afpovertcp._tcp"] ?? [] { byName[name] = Server(name: name, url: Self.url("afp", name)) }
-        for name in found["_smb._tcp"] ?? [] { byName[name] = Server(name: name, url: Self.url("smb", name)) }
+        for name in found["_afpovertcp._tcp"] ?? [] { byName[name] = Self.server("afp", name) }
+        for name in found["_smb._tcp"] ?? [] { byName[name] = Self.server("smb", name) }
         servers = byName.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         NotificationCenter.default.post(name: Self.didChange, object: nil)
+    }
+
+    /// A server found, under the name the user gave it in WinEx.
+    private static func server(_ scheme: String, _ name: String) -> Server {
+        let url = url(scheme, name)
+        return Server(name: ServerLook.look(of: url).name ?? name, url: url)
     }
 
     private static func url(_ scheme: String, _ name: String) -> URL {
@@ -658,6 +751,11 @@ final class NetworkBrowser {
 /// Mounts a server with the system UI (login and, for a bare server, the share picker).
 enum NetworkMounter {
     static func mount(_ url: URL, completion: @escaping @MainActor (URL?) -> Void) {
+        if Places.isSSH(url) {
+            guard MainActor.assumeIsolated({ SSHMounter.allowed() }),
+                  let address = SSHAddress(url: url) else { return MainActor.assumeIsolated { completion(nil) } }
+            return MainActor.assumeIsolated { SSHMounter.mount(address, completion: completion) }
+        }
         let openOptions = NSMutableDictionary()
         openOptions[kNAUIOptionKey] = kNAUIOptionAllowUI
         openOptions["SuggestedIcon"] = "com.apple.xserve"
@@ -678,6 +776,10 @@ enum NetworkMounter {
     /// Where a share is mounted, if it is (NetFS answers EEXIST): that share of that server,
     /// however it was reached.
     static func existingMount(for url: URL) -> URL? {
+        if Places.isSSH(url) {
+            guard let address = SSHAddress(url: url) else { return nil }
+            return Places.mountedShares().first { SSHAddress(url: $0.remount)?.isSameFolder(as: address) == true }?.volume
+        }
         let share = Places.shareName(of: url)
         return Places.mountedShares(on: url).first { mounted in
             share.isEmpty || Places.shareName(of: mounted.remount).caseInsensitiveCompare(share) == .orderedSame
@@ -686,16 +788,17 @@ enum NetworkMounter {
 
     /// "Подключиться к серверу…" (⌘K): the share mounted, or a whole server to show.
     @MainActor
-    static func askAndMount(completion: @escaping @MainActor (URL?) -> Void) {
-        ConnectToServerWindow.show { text in connect(to: text, completion: completion) }
+    static func askAndMount(prefilled: String? = nil, completion: @escaping @MainActor (URL?) -> Void) {
+        ConnectToServerWindow.show(prefilled: prefilled) { text in connect(to: text, completion: completion) }
     }
 
     @MainActor
     private static func connect(to text: String, completion: @escaping @MainActor (URL?) -> Void) {
         guard let url = URL(string: text), url.host != nil else { NSSound.beep(); return }
         ConnectToServerWindow.remember(text)
-        // A whole server: its shares are listed (and mounted when opened)
-        if Places.listsShares(url), Places.serverRoot(url) != nil {
+        // A whole server: its shares are listed (and mounted when opened). An SSH address is
+        // mounted as it is: with no path, the home folder
+        if !Places.isSSH(url), Places.listsShares(url), Places.serverRoot(url) != nil {
             return completion(url)
         }
         mount(url, completion: completion)

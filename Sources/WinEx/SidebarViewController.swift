@@ -3,7 +3,7 @@ import AppKit
 /// Navigation pane: «Недавние» and «Общий доступ» on top, then favourites, places and tags, as in Finder. Files dropped on an entry go
 /// there (into a folder or disk, to the Trash, get the tag); folders dropped between the
 /// favourites are pinned; favourites are reordered by dragging.
-final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
+final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate, NSTextFieldDelegate {
     final class Section {
         enum Kind { case favorites, places, tags }
         let kind: Kind
@@ -24,9 +24,23 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         var action: (() -> Void)?
         var toolTip: String?
         var place: SidebarConfig.Place?
+        /// A server's icon of the user's (an emoji, or a symbol) instead of `symbol`, and its colour.
+        var image: NSImage?
+        var tint: NSColor?
         init(title: String, url: URL, symbol: String, tagColor: Int? = nil) {
             self.title = title; self.url = url; self.symbol = symbol; self.tagColor = tagColor
         }
+
+        /// A server, as the user named it and with the icon they chose.
+        static func server(_ url: URL, title: String? = nil) -> Item {
+            let item = Item(title: title ?? ServerLook.name(of: url), url: url, symbol: ServerLook.symbol(of: url))
+            item.image = ServerLook.image(of: url, pointSize: 17)
+            item.tint = ServerLook.tint(of: url)
+            return item
+        }
+
+        /// Renamed and given an icon from the sidebar: a server's entry.
+        var isServer: Bool { Places.isServer(url) && (place == .servers || place == .bonjour) }
     }
 
     var onSelect: ((URL) -> Void)?
@@ -91,6 +105,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         observers.add(MobileDevices.didChange) { [weak self] in self?.rebuild() }
         observers.add(ServerReachability.didChange) { [weak self] in self?.rebuild() }
         observers.add(NetworkBrowser.didChange) { [weak self] in self?.rebuild() }
+        observers.add(ServerLook.didChange) { [weak self] in self?.rebuild() }
         ServerReachability.start()
         rebuild()
     }
@@ -136,7 +151,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         for url in fm.mountedVolumeURLs(includingResourceValuesForKeys: [], options: [.skipHiddenVolumes]) ?? [] {
             let share = shares[url.standardizedFileURL.path]
             let values = share == nil ? try? url.resourceValues(forKeys: Set(keys)) : nil
-            let shareName = share?.remount.map(Places.shareName(of:)).flatMap { $0.isEmpty ? nil : $0 }
+            let shareName = share?.remount.map { SSHAddress(url: $0)?.folderTitle ?? Places.shareName(of: $0) }.flatMap { $0.isEmpty ? nil : $0 }
             let name = values?.volumeLocalizedName ?? shareName ?? url.lastPathComponent
             let item: Item
             let place: SidebarConfig.Place
@@ -152,7 +167,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 if let known = servers.first(where: { Places.sameServer($0.url, server) }) {
                     known.toolTip = (known.toolTip ?? "") + ", " + name
                 } else {
-                    let entry = Item(title: Places.serverName(of: server) ?? name, url: server, symbol: "server.rack")
+                    let entry = Item.server(server)
                     entry.toolTip = L("Подключено: %@", name)
                     entry.ejectable = true
                     servers.append(entry)
@@ -180,9 +195,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }
         // Servers logged in to with nothing mounted yet: still there, as in Finder
         // (Not when it doesn't answer from here: the NAS at home, the Mac elsewhere)
+        // (SSH computers only while SSH folders are switched on in Settings)
         for server in ServerShares.connected where !servers.contains(where: { Places.sameServer($0.url, server) })
-            && ServerReachability.isReachable(server) {
-            let entry = Item(title: Places.serverName(of: server) ?? server.absoluteString, url: server, symbol: "server.rack")
+            && (Settings.sshFolders || !Places.isSSH(server)) && ServerReachability.isReachable(server) {
+            let entry = Item.server(server)
             entry.ejectable = true
             servers.append(entry)
             add(.servers, entry)
@@ -197,7 +213,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         if SidebarConfig.shows(.bonjour) {
             NetworkBrowser.shared.start()
             for server in NetworkBrowser.shared.servers where !servers.contains(where: { Places.sameServer($0.url, server.url) }) {
-                add(.bonjour, Item(title: server.name, url: server.url, symbol: "server.rack"))
+                add(.bonjour, Item.server(server.url, title: ServerLook.look(of: server.url).name ?? server.name))
             }
         }
         add(.network, Item(title: L("Сеть"), url: Places.networkURL, symbol: "network"))
@@ -231,6 +247,13 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 if row >= 0 { outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
                 return
             }
+        }
+        // The top folder of a server's share (an SSH folder): its server, as iCloud Drive for its folder
+        if url.isFileURL, let share = Places.mountedShares().first(where: { $0.volume.standardizedFileURL.path == url.standardizedFileURL.path }),
+           let server = Places.serverRoot(share.remount),
+           let item = sections.flatMap(\.items).first(where: { !$0.url.isFileURL && Location($0.url) == .server(server) }) {
+            let row = outlineView.row(forItem: item)
+            if row >= 0 { outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false); return }
         }
         outlineView.deselectAll(nil)
     }
@@ -284,7 +307,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard let item = item as? Item else { return nil }
         let cell = NSTableCellView()
         let image = NSImageView(image: item.tagColor.map { FileTags.dotImage(color: $0, size: 14) }
-            ?? SidebarConfig.icon(item.symbol, pointSize: 17) ?? NSImage())
+            ?? item.image ?? SidebarConfig.icon(item.symbol, pointSize: 17) ?? NSImage())
         if item.tagColor == nil { image.contentTintColor = tint(for: item) }
         let label = NSTextField(labelWithString: item.title)
         label.font = .systemFont(ofSize: 13)
@@ -333,6 +356,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// Like Finder: the favourites in the accent colour, places in grey; everything grey while the
     /// window isn't the active one.
     private func tint(for item: Item) -> NSColor {
+        if let tint = item.tint { return tint }
         let active = view.window?.isKeyWindow ?? true
         let favourite = topItems.contains { $0 === item } || sections.first { $0.kind == .favorites }?.items.contains { $0 === item } == true
         return active && favourite ? .controlAccentColor : .secondaryLabelColor
@@ -480,6 +504,14 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             add(L("Убрать из боковой панели"), #selector(removeClicked(_:)))
         case .places, nil:
             if item.place == .trash { add(L("Очистить Корзину…"), #selector(emptyTrash(_:))) }
+            if item.isServer {
+                add(L("Переименовать"), #selector(renameServer(_:)))
+                add(L("Изменить иконку…"), #selector(changeServerIcon(_:)))
+                if ServerLook.look(of: item.url).name != nil {
+                    add(L("Вернуть имя «%@»", menuName(ServerLook.originalName(of: item.url))), #selector(restoreServerName(_:)))
+                }
+                menu.addItem(.separator())
+            }
             if let place = item.place {
                 add(place == .internalDisks || place == .externalDisks || place == .servers || place == .devices
                     ? L("Скрыть «%@»", menuName(place.title)) : L("Убрать из боковой панели"), #selector(removeClicked(_:)))
@@ -507,6 +539,56 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     @objc private func emptyTrash(_ sender: Any?) { Places.emptyTrash() }
+
+    // MARK: - A server's name and icon
+
+    /// The server being renamed in its row.
+    private var renaming: Item?
+
+    /// «Переименовать»: the name edited right in the row (Return keeps it, Esc leaves it; empty
+    /// brings back the server's own).
+    @objc private func renameServer(_ sender: Any?) {
+        guard let item = clickedItem else { return }
+        let row = outlineView.row(forItem: item)
+        guard row >= 0, let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView,
+              let field = cell.textField else { return }
+        renaming = item
+        field.isEditable = true
+        field.isSelectable = true
+        field.delegate = self
+        field.placeholderString = ServerLook.originalName(of: item.url)
+        view.window?.makeFirstResponder(field)
+        field.currentEditor()?.selectAll(nil)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard renaming != nil, selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        renaming = nil
+        rebuild()
+        view.window?.makeFirstResponder(outlineView)
+        return true
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard let item = renaming, let field = obj.object as? NSTextField else { return }
+        renaming = nil
+        field.isEditable = false
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        ServerLook.rename(item.url, to: name == ServerLook.originalName(of: item.url) ? nil : name)
+        rebuild()
+    }
+
+    @objc private func changeServerIcon(_ sender: Any?) {
+        guard let item = clickedItem else { return }
+        let row = outlineView.row(forItem: item)
+        guard row >= 0 else { return }
+        ServerLookController.show(for: item.url, relativeTo: outlineView.rect(ofRow: row), of: outlineView)
+    }
+
+    @objc private func restoreServerName(_ sender: Any?) {
+        guard let item = clickedItem else { return }
+        ServerLook.rename(item.url, to: nil)
+    }
 
     @objc private func customize(_ sender: Any?) {
         AppDelegate.shared.showSettings(tab: .sidebar)

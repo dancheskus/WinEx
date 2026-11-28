@@ -16,7 +16,9 @@ enum AppDefaults {
         #if DEBUG
         if Scenario.isRequested, let scenarioStore = UserDefaults(suiteName: "dev.winex.WinEx.scenario") {
             // (Not the copy an update started: it goes on with what the run before it left)
-            if ProcessInfo.processInfo.environment["WINEX_SCENARIO"] != "updated" {
+            // (…nor one asked to go on with them: WINEX_SCENARIO_KEEP_SETTINGS)
+            if ProcessInfo.processInfo.environment["WINEX_SCENARIO"] != "updated",
+               ProcessInfo.processInfo.environment["WINEX_SCENARIO_KEEP_SETTINGS"] == nil {
                 scenarioStore.removePersistentDomain(forName: "dev.winex.WinEx.scenario")
             }
             return scenarioStore
@@ -38,6 +40,14 @@ enum Settings {
     static var terminalInMenu: Bool {
         get { defaults.bool(forKey: "terminalInMenu") }
         set { defaults.set(newValue, forKey: "terminalInMenu") }
+    }
+
+    /// Settings ▸ Основные ▸ «Папки по SSH (экспериментально)»: off by default and not offered by
+    /// the setup wizard (it isn't stable enough yet). Off, ssh:// addresses aren't connected, SSH
+    /// computers aren't in the sidebar and no SSH folder is connected again at launch.
+    static var sshFolders: Bool {
+        get { defaults.bool(forKey: "sshFoldersEnabled") }
+        set { defaults.set(newValue, forKey: "sshFoldersEnabled") }
     }
 
     /// The terminal app's path (nil: Terminal).
@@ -386,9 +396,47 @@ final class DirectoryWatcher {
         }
         source.setCancelHandler { close(fd) }
         source.resume()
+        // An SSH folder: the kernel only tells of changes made from this Mac — what someone
+        // changes on the server is looked for every few seconds (rclone keeps a listing 5 s)
+        if url.isFileURL, url.standardizedFileURL.path.hasPrefix(SSHMounter.mountRoot.path + "/") {
+            let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+            timer.schedule(deadline: .now() + 5, repeating: 5, leeway: .seconds(1))
+            let looking = Atomic(false)
+            var last: [String]?
+            timer.setEventHandler {
+                guard !looking.exchange(true) else { return }
+                defer { looking.store(false) }
+                let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+                guard let items = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys) else { return }
+                let now = items.map { item -> String in
+                    let values = try? item.resourceValues(forKeys: Set(keys))
+                    return "\(item.lastPathComponent)|\(values?.fileSize ?? -1)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+                }.sorted()
+                defer { last = now }
+                guard let before = last, before != now else { return }
+                DispatchQueue.main.async { MainActor.assumeIsolated { onChange() } }
+            }
+            timer.resume()
+            poll = timer
+        }
     }
 
-    deinit { source.cancel() }
+    private var poll: DispatchSourceTimer?
+
+    deinit {
+        source.cancel()
+        poll?.cancel()
+    }
+}
+
+/// A flag several threads may set (one look at a time).
+final class Atomic: @unchecked Sendable {
+    private var value: Bool
+    private let lock = NSLock()
+    init(_ value: Bool) { self.value = value }
+    /// Sets it, returning what it was.
+    func exchange(_ new: Bool) -> Bool { lock.lock(); defer { lock.unlock() }; let old = value; value = new; return old }
+    func store(_ new: Bool) { lock.lock(); value = new; lock.unlock() }
 }
 
 enum FileOps {

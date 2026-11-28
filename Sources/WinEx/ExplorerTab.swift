@@ -62,7 +62,17 @@ final class ExplorerTab {
 
     /// A server is kept as its address alone (smb://NAS._smb._tcp.local, no user or share).
     private static func normalized(_ url: URL) -> URL {
-        Places.listsShares(url) ? Location(url).url : url.standardizedFileURL
+        // A tab left in an SSH folder WinEx unmounted when it quit: that folder's server
+        if let server = SSHFolders.serverOfUnmounted(url) {
+            SSHFolders.waitingTabs[url.standardizedFileURL.path] = server
+            return server
+        }
+        // An SSH server with one folder has no page of its own: that folder, when it's connected
+        if Places.isSSH(url), Places.isServerRoot(url), let only = SSHFolders.onlyFolder(on: url),
+           let volume = SSHMounter.existingMount(for: only) {
+            return volume.standardizedFileURL
+        }
+        return Places.listsShares(url) ? Location(url).url : url.standardizedFileURL
     }
 
     /// Up from a share's top folder is its server's list of shares; up from a server, "Сеть".
@@ -73,6 +83,8 @@ final class ExplorerTab {
             return Places.deviceURL(udid, path: (path as NSString).deletingLastPathComponent == "/" ? "" : (path as NSString).deletingLastPathComponent)
         }
         if (try? url.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true, let server = Places.serverURL(ofVolume: url) {
+            // (An SSH server's only folder: no page of the server's to stop at)
+            if Places.isSSH(server), SSHFolders.onlyFolder(on: server) != nil { return Places.networkURL }
             return server
         }
         return url.deletingLastPathComponent()

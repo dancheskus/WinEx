@@ -22,7 +22,7 @@ final class BreadcrumbBar: NSView {
 
     private var rootIcon: NSImage?
     private var rootURL = Places.computerURL
-    private var crumbs: [Crumb] = []
+    private(set) var crumbs: [Crumb] = []
     private var buttons: [CrumbButton] = []
 
     // MARK: Content
@@ -80,22 +80,40 @@ final class BreadcrumbBar: NSView {
         if network {
             result.append(Crumb(title: L("Сеть"), url: Places.networkURL, folder: nil))
             if let server = Places.serverURL(ofVolume: volume) {
-                result.append(Crumb(title: Places.serverName(of: server) ?? "", url: server, folder: nil))
+                if Places.isSSH(server), SSHFolders.onlyFolder(on: server) != nil {
+                    // An SSH server's only folder goes by the server's name: "Сеть › Home Assistant › …"
+                    let crumbs = Self.folderCrumbs(url, volume: volume, volumeTitle: ServerLook.name(of: server))
+                    let icon = NSImage(systemSymbolName: "network", accessibilityDescription: nil)?
+                        .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
+                    return (icon, Places.networkURL, result + crumbs)
+                }
+                result.append(Crumb(title: ServerLook.name(of: server), url: server, folder: nil))
             }
         }
-        let volumeName = values?.volumeLocalizedName ?? fm.displayName(atPath: volume.path)
-        result.append(Crumb(title: volumeName, url: volume, folder: volume))
-        // Each folder below the volume, with its localized name ("Пользователи", "Рабочий стол")
-        let volumeParts = volume.standardizedFileURL.pathComponents
-        let parts = url.standardizedFileURL.pathComponents
-        var current = volume
-        for part in parts.dropFirst(volumeParts.count) {
-            current = current.appendingPathComponent(part)
-            result.append(Crumb(title: fm.displayName(atPath: current.path), url: current, folder: current))
+        // (An SSH folder: its own name, not its mount folder's)
+        var volumeName = SSHFolders.displayName(ofMountPoint: volume.standardizedFileURL.path)
+            ?? values?.volumeLocalizedName ?? fm.displayName(atPath: volume.path)
+        // (Its home or "/" goes by the server's name: not "NAS › NAS", but "NAS › Домашняя папка")
+        if result.last?.title == volumeName,
+           let address = SSHFolders.registeredAddress(atMountPoint: volume.standardizedFileURL.path).flatMap(SSHAddress.init(url:)) {
+            volumeName = address.folderTitle
         }
+        result += folderCrumbs(url, volume: volume, volumeTitle: volumeName)
         let icon = NSImage(systemSymbolName: network ? "network" : "desktopcomputer", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
         return (icon, network ? Places.networkURL : Places.computerURL, result)
+    }
+
+    /// The volume, then each folder below it with its localized name ("Пользователи", "Рабочий стол").
+    private static func folderCrumbs(_ url: URL, volume: URL, volumeTitle: String) -> [Crumb] {
+        var result = [Crumb(title: volumeTitle, url: volume, folder: volume)]
+        let volumeParts = volume.standardizedFileURL.pathComponents
+        var current = volume
+        for part in url.standardizedFileURL.pathComponents.dropFirst(volumeParts.count) {
+            current = current.appendingPathComponent(part)
+            result.append(Crumb(title: FileManager.default.displayName(atPath: current.path), url: current, folder: current))
+        }
+        return result
     }
 
     // MARK: Layout

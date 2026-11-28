@@ -86,6 +86,7 @@ enum Scenarios {
         "quietupdate": quietUpdate,
         "settingsafterupdate": settingsAfterUpdate,
         "nas": nas,
+        "ssh": ssh,
         "bonjour": bonjour,
         "releasenotes": releaseNotes,
         "deviceimport": deviceImport,

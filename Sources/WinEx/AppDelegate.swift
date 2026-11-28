@@ -192,30 +192,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var mountObserver: NSObjectProtocol?
     private func closeTabsOfEjectedVolumes() {
         Places.rememberShareServers()
+        // SSH folders: each one's rclone stops once it's unmounted
+        SSHMounter.startWatching()
         mountObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Places.rememberShareServers() }
         }
         unmountObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
-                if let server = Places.server(ofEjected: volume), Places.mountedShares(on: server).isEmpty {
-                    Places.disconnect(server)
-                }
-                let root = volume.standardizedFileURL.path
-                func onVolume(_ tab: ExplorerTab) -> Bool {
-                    guard let directory = Location(tab.url).directory?.standardizedFileURL.path else { return false }
-                    return directory == root || directory.hasPrefix(root + "/")
-                }
-                for controller in self.windowControllers {
-                    let gone = controller.tabs.indices.filter { onVolume(controller.tabs[$0]) }
-                    guard !gone.isEmpty else { continue }
-                    if gone.count == controller.tabs.count {
-                        controller.mergedAway = true   // (not a «closed window» for ⇧⌘T: its disk is gone)
-                        controller.window?.close()
-                    } else {
-                        for index in gone.reversed() { controller.closeTab(at: index) }
-                    }
-                }
+                guard let self, let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL,
+                      !SSHMounter.healing.contains(volume.standardizedFileURL.path) else { return }
+                self.volumeWentAway(volume)
+            }
+        }
+    }
+
+    /// A disk ejected: its server disconnected when it was the last of its shares; its tabs
+    /// closed, and windows with only its tabs.
+    func volumeWentAway(_ volume: URL) {
+        if let server = Places.server(ofEjected: volume), Places.mountedShares(on: server).isEmpty {
+            Places.disconnect(server)
+        }
+        let root = volume.standardizedFileURL.path
+        func onVolume(_ tab: ExplorerTab) -> Bool {
+            guard let directory = Location(tab.url).directory?.standardizedFileURL.path else { return false }
+            return directory == root || directory.hasPrefix(root + "/")
+        }
+        for controller in self.windowControllers {
+            let gone = controller.tabs.indices.filter { onVolume(controller.tabs[$0]) }
+            guard !gone.isEmpty else { continue }
+            if gone.count == controller.tabs.count {
+                controller.mergedAway = true   // (not a «closed window» for ⇧⌘T: its disk is gone)
+                controller.window?.close()
+            } else {
+                for index in gone.reversed() { controller.closeTab(at: index) }
             }
         }
     }
@@ -232,12 +241,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// SSH folders go with WinEx: other apps with their files open are said to lose them first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let ssh = Places.mountedShares().filter { Places.isSSH($0.remount) }.map(\.volume)
+        return ssh.isEmpty || SSHMounter.mayLeave(ssh, quitting: true) ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         // The window in front is the one to come back next time
         isTerminating = true
         // Quitting normally: no "WinEx quit unexpectedly" next time
         AppDefaults.store.set(false, forKey: Self.runningKey)
         if let front = frontExplorerWindow { WindowPlacement.remember(front) }
+        // SSH folders are WinEx's alone: they go when it quits (and come back with a click)
+        SSHMounter.unmountAll()
         // Restarting into an update: the new version keeps the desktop, no Finder in between
         guard FinderReplacement.isApplied, !Updater.shared.isRelaunching else { return }
         // The session ending (log out, restart, shut down) with WinEx opening at login: Finder's
@@ -421,6 +438,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Folders open in a new WinEx window, everything else in its default app.
     func open(_ url: URL) {
+        // (An SSH address: mounted and shown by WinEx, not given to Terminal)
+        if Places.isSSH(url) {
+            return NetworkMounter.mount(url) { [weak self] mounted in
+                if let mounted { self?.showOrOpenWindow(at: mounted) }
+            }
+        }
         let url = FileCommands.resolved(url)
         if FileCommands.isZip(url) { return FileCommands.extract(url) }
         if url.isBrowsableDirectory { showOrOpenWindow(at: url) } else { NSWorkspace.shared.open(url) }

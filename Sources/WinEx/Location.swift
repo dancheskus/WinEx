@@ -96,11 +96,13 @@ enum Location: Equatable {
     /// Tab and window title.
     var title: String {
         switch self {
-        case .folder(let url): url.displayName
+        case .folder(let url):
+            // An SSH computer's home folder: under the computer's name ("Home Assistant", not its address)
+            SSHFolders.displayName(ofMountPoint: url.standardizedFileURL.path) ?? url.displayName
         case .trash: Places.trashURL.displayName
         case .tag(let name): name
         case .network: L("Сеть")
-        case .server(let url): Places.serverName(of: url) ?? url.absoluteString
+        case .server(let url): ServerLook.name(of: url)
         case .computer: L("Этот Mac")
         case .recents: L("Недавние")
         case .shared: L("Общий доступ")
@@ -153,7 +155,7 @@ enum Location: Equatable {
         case .trash: NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
         case .tag(let name): FileTags.dotImage(color: FileTags.tag(named: name, knownTags: []).color, size: 14)
         case .network: NSImage(systemSymbolName: "network", accessibilityDescription: nil)
-        case .server: NSImage(systemSymbolName: "server.rack", accessibilityDescription: nil)
+        case .server(let url): ServerLook.image(of: url, pointSize: 13)
         case .computer: NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: nil)
         case .recents: NSImage(systemSymbolName: "clock", accessibilityDescription: nil)
         case .shared: NSImage(systemSymbolName: "person.2", accessibilityDescription: nil)

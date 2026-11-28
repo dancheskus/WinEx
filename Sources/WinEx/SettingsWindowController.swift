@@ -19,6 +19,7 @@ final class SettingsWindowController: NSWindowController {
     private let terminalCheckbox = NSButton(checkboxWithTitle: L("«Открыть в терминале» в контекстном меню"), target: nil, action: nil)
     private let terminalPopup = NSPopUpButton()
     private let commandBarCheckbox = NSButton(checkboxWithTitle: L("Панель команд под адресной строкой"), target: nil, action: nil)
+    private let sshCheckbox = NSButton(checkboxWithTitle: L("Папки по SSH (экспериментально)"), target: nil, action: nil)
     private let loginCheckbox = NSButton(checkboxWithTitle: L("Открывать WinEx при входе в систему"), target: nil, action: nil)
     private let loginHint = SettingsForm.hint("")
     private let loginApproveButton = NSButton(title: L("Открыть «Объекты входа»…"), target: nil, action: nil)
@@ -100,6 +101,8 @@ final class SettingsWindowController: NSWindowController {
         terminalPopup.action = #selector(changeTerminal(_:))
         loginCheckbox.target = self
         loginCheckbox.action = #selector(toggleLogin(_:))
+        sshCheckbox.target = self
+        sshCheckbox.action = #selector(toggleSSH(_:))
         loginApproveButton.target = self
         loginApproveButton.action = #selector(openLoginItems(_:))
         loginApproveButton.controlSize = .small
@@ -137,6 +140,9 @@ final class SettingsWindowController: NSWindowController {
             .row(L("Терминал:"), terminalCheckbox),
             .row(nil, terminalPopup),
             .row(nil, SettingsForm.hint(L("Папка откроется в терминале, для файла — папка, где он лежит; скрипт запустится."))),
+            .gap,
+            .row(L("Серверы:"), sshCheckbox),
+            .row(nil, SettingsForm.hint(L("Адреса ssh://user@host/path и user@host:path в «Подключиться к серверу…» (⌘K)."))),
             .gap,
             .row(L("Запуск:"), loginCheckbox),
             .row(nil, loginNote()),
@@ -330,6 +336,7 @@ final class SettingsWindowController: NSWindowController {
         extensionsCheckbox.state = Settings.showAllExtensions ? .on : .off
         commandBarCheckbox.state = Settings.showCommandBar ? .on : .off
         terminalCheckbox.state = Settings.terminalInMenu ? .on : .off
+        sshCheckbox.state = Settings.sshFolders ? .on : .off
         syncTerminal()
         keysTable.windowsKeys = Settings.windowsKeys
         updatesCheckbox.state = Updater.automaticChecks ? .on : .off
@@ -526,6 +533,12 @@ final class SettingsWindowController: NSWindowController {
     @objc private func toggleCommandBar(_ sender: NSButton) {
         Settings.showCommandBar = sender.state == .on
         NotificationCenter.default.post(name: .commandBarSettingChanged, object: nil)
+    }
+
+    @objc private func toggleSSH(_ sender: NSButton) {
+        guard sender.state == .on || SSHMounter.switchOff() else { sender.state = .on; return }
+        Settings.sshFolders = sender.state == .on
+        NotificationCenter.default.post(name: ServerShares.connectionsChanged, object: nil)
     }
 
     @objc private func toggleHidden(_ sender: NSButton) {
