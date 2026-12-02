@@ -592,7 +592,8 @@ final class PreviewPane: NSView {
             ceil(field.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? 16)
         }
         var y: CGFloat = margin
-        if urls.isEmpty {
+        // (Nothing shown — but an archive's item waiting to be extracted shows its icon, name and kind)
+        if urls.isEmpty && iconView.isHidden {
             document.frame = NSRect(x: 0, y: 0, width: width, height: scrollView.contentSize.height)
             return
         }

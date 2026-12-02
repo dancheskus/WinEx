@@ -59,12 +59,21 @@ scripts/run-scenario.sh undo       # a scenario inside the app: undo, newfolder,
                                    # hittest, placement, placement2, desktopreset, monitorgone, fileops, search,
                                    # filecommands, drives, trashaccess, update, addressclick, breadcrumbs, look,
                                    # contextmenu, unzip, paste, sidebar, commandbar, menuswitch, properties,
-                                   # terminal, session; mousedrag — with the real mouse, together with
-                                   # scripts/mouse-drag-check.swift
+                                   # terminal, session, archives, iso, filters; mousedrag — with the real
+                                   # mouse, together with scripts/mouse-drag-check.swift
 scripts/capture-window.sh settings 7   # photographs the windows a scenario shows (build/scenario-<name>/)
 scripts/ssh-test-server.sh && scripts/run-scenario.sh ssh 400   # SSH folders against a throwaway
                                    # server in Docker (keys, passwords, host keys); …ssh-test-server.sh stop
 ```
+
+Archives other than plain ZIP (7z, RAR, encrypted ZIP, single .gz/.bz2/.xz) go through
+`Resources/7zz/7zz` — 7-Zip's console version, built from the official source (pinned by its
+SHA-256) as a universal binary by `scripts/build-7zz.sh`; `build.sh` puts it into
+`Contents/Helpers` and signs it. 7-Zip is free software under the GNU LGPL, with the unRAR
+licence restriction for RAR code (RAR archives can be read, not created); the licences
+(`License.txt`, `copying.txt`, `unRarLicense.txt`) ship in `Contents/Resources/7zz/`.
+tar, tar.gz, tar.bz2 and tar.xz use the system `bsdtar`, ZIP compression and plain ZIP
+extraction `ditto` (keeps Mac attributes, like Finder).
 
 SSH folders are mounted by `Resources/rclone/rclone` (rebuilt with `scripts/build-rclone.sh`):
 it logs in over SFTP and serves the folder as NFS on 127.0.0.1, which macOS mounts itself.
@@ -123,8 +132,10 @@ The English interface in scenarios: `WINEX_LANG=en scripts/capture-window.sh set
 - The command bar under the address bar (can be switched off): New ▾, cut / copy / paste /
   rename / share / delete, Sort ▾ (with More ▸ size, date created, date added; ascending /
   descending), View ▾ (every view, Show ▸ hidden files / the command bar, apply to all folders),
-  “…” (compress to ZIP, add to Favorites, copy path, select all / none / invert, properties,
-  settings). With a menu open, a click on another command opens that one.
+  “…” (Compress to ▸, add to Favorites, copy path, select all / none / invert, properties,
+  settings). With a menu open, a click on another command opens that one. Some places add their
+  own commands after a divider: search results — Date modified ▾, Type ▾, Size ▾; an opened
+  archive — Extract All.
 - A Windows 11 context menu: a row of buttons on top (cut, copy, rename, share, delete), then items
   with icons and shortcuts; “Open” shows the app's icon. Roomy rows, small quiet checkmarks and
   submenu arrows. Right-clicking a file selects it. Optionally “Open in Terminal” (Settings ▸
@@ -133,8 +144,34 @@ The English interface in scenarios: `WINEX_LANG=en scripts/capture-window.sh set
   the folder on screen or the desktop.
 - Sounds like Finder's: moving to the Trash, deleting, finishing a paste or a move (when user
   interface sound effects are on in Sound settings).
-- ZIP compression and extraction with a progress window (percentage, current file, cancel);
-  exactly the selection goes into the archive (a file without the folder it's in).
+- Archives open like folders, as in Explorer: a double-click on a zip, 7z, rar, tar, tar.gz / tgz,
+  tar.bz2 / tbz2 or tar.xz / txz shows its contents in the same tab — nested folders, Back / Up
+  (from the archive's top to its folder, the archive selected), the path through it in the address
+  bar (… › Downloads › file.zip › folder; typing such a path works too). Only the listing is read;
+  a file is extracted when it's needed — opened (a read-only copy), Quick Look, the preview pane,
+  copied (⌘C, then ⌘V anywhere — in WinEx, Finder or the desktop) or dragged out — into a cache
+  that's removed when WinEx quits. Items show icons by type, no thumbnails. An opened archive is
+  read-only: nothing can be dropped, deleted, renamed or pasted into it (it says so); search is off
+  inside it, column filters work. Encrypted RAR, 7z and ZIP archives ask for the password when it's
+  needed (to list encrypted names or to extract a file), again if it was wrong; it's kept in memory
+  only, until no tab shows the archive. A double-click on an archive on the desktop opens it in a
+  WinEx window. Settings ▸ General ▸ “Double-click on an archive: open as a folder / extract”.
+  Zip-based documents (.docx, .xlsx, .pptx, .epub, .jar, .apk, .ipa…) open in their apps as before.
+- Compress to ▸ ZIP · 7z · TAR · TAR.GZ (context menu, File, “…”, the desktop): one item →
+  “name.7z”, several → “Archive.7z”; exactly the selection goes into the archive. Extract and
+  Extract to… (a folder of your choice) work for every format above plus single .gz, .bz2 and .xz
+  files: one item inside keeps its name, several go into a folder named after the archive. Both
+  have a progress window (percentage, current file, cancel — nothing is left behind) and ⌘Z.
+- Disk images: a double-click on an ISO, CDR or IMG mounts it and shows its volume in the same tab
+  (an image already mounted just opens); “Mount Image” in its context menu; Eject unmounts it.
+  DMGs stay with macOS (so their own window backgrounds show in Finder).
+- Column filters in the Details view, as in Windows 11: a column header shows “⌄” under the mouse;
+  it opens the column's values as checkboxes that stay open while you tick several — Name (A–H,
+  I–P, Q–Z, 0–9, other), Type (the types in the folder), Size and every date column (the groups
+  of “Group by”), Tags (each tag and “No tags”). Values of one column add up, columns narrow each
+  other. The folder shows only what matches in every view; a filtered column keeps a funnel, the
+  status bar says “Filter: Type, Size · Reset”. Filters belong to the tab (switching tabs keeps
+  them) and reset when the tab goes to another folder.
 - The sidebar, as in Finder:
   - Favorites: standard folders plus pinned ones; drop folders between them to pin, drag to
     reorder, “Remove from Sidebar” in the right-click menu;
@@ -199,9 +236,8 @@ The English interface in scenarios: `WINEX_LANG=en scripts/capture-window.sh set
   itself when you come back to WinEx).
 - “New windows open in”: the home folder, Desktop, Downloads, Documents, This Mac or any folder —
   for new windows, the Dock icon and the global shortcut.
-- Finder's commands (context menu and File): Duplicate (⌘D), Compress (one item → “name.zip”,
-  several → “Archive.zip”), Extract (a double-click on a .zip extracts it next to it, without
-  Archive Utility), Make Alias (⌃⌘A), Show Original, Show Package Contents. An alias of a folder
+- Finder's commands (context menu and File): Duplicate (⌘D), Compress to ▸, Extract / Extract
+  to… (without Archive Utility), Make Alias (⌃⌘A), Show Original, Show Package Contents. An alias of a folder
   opens in WinEx. Everything can be undone with ⌘Z.
 - A global shortcut, like Win+E: opens a WinEx window from any app (⌥⌘E by default; another one or
   off in Settings). Registered with the system — no keyboard monitoring.
@@ -216,6 +252,15 @@ The English interface in scenarios: `WINEX_LANG=en scripts/capture-window.sh set
   typing, shows up to 2000 best matches, live updates at most twice a second, and stops as soon as
   the results are hidden. Folders Spotlight doesn't index (network volumes, some external drives)
   are walked by name once, at low priority and with a limit (⌘R — again).
+- Search filters, typed into the field or chosen with the Date modified ▾ / Type ▾ / Size ▾
+  buttons over the results (which write them into the field), alone or with words:
+  `kind:` (folder, document, image, music, video, archive, app, pdf…; several: `kind:video,music`),
+  `ext:` (`ext:pdf`, `ext:.png`), `size:` (a group — `size:large` — or `>10MB`, `<1GB`, `10MB..1GB`),
+  `date:` for the date modified and `created:` for the date created (today, yesterday, “this week”,
+  “this month”, “this year”, `2026-11-01..2026-11-30`, `>2026-01-01`, `2026-11`). Russian keys and
+  values work too: `тип:`, `расширение:`, `размер:` (`>10МБ`), `дата:`, `создан:` (сегодня, на этой
+  неделе…). `ext:pdf size:>1MB` alone finds every big PDF, in Spotlight's results and in folders
+  it doesn't index. Anything not understood is searched as a word.
 - Copy, move, Trash and delete work as in Windows: if the job takes longer than half a second, a
   progress window shows the percentage, pause, cancel, a speed graph, time and items left (“Fewer /
   More Details”). Several at once share one window (“3 operations in progress”), each with its own
@@ -299,7 +344,8 @@ before it existed don't see it after updating.
 
 ## Settings
 
-- General: language, where new windows open, the default folder view, the global shortcut, hidden files, the command bar,
+- General: language, where new windows open, the default folder view, what a double-click on an
+  archive does (open as a folder / extract), the global shortcut, hidden files, the command bar,
   “Open in Terminal” and the terminal, “Open WinEx at login” (a login item — at login WinEx starts
   without a window); save every setting to a file — with the favourite tags, the login item and the
   sample files of your own New ▸ types — load them back (WinEx restarts with the same
