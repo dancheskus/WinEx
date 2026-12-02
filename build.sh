@@ -16,6 +16,10 @@ mkdir -p "$APP/Contents/Helpers"
 cp ".build/$CONFIG/WinExStack" "$APP/Contents/Helpers/WinExStack"
 # rclone, for SSH folders (prebuilt: scripts/build-rclone.sh)
 cp Resources/rclone/rclone "$APP/Contents/Helpers/rclone"
+# 7-Zip, for 7z, RAR and encrypted ZIP archives (prebuilt: scripts/build-7zz.sh), and its licences
+cp Resources/7zz/7zz "$APP/Contents/Helpers/7zz"
+mkdir -p "$APP/Contents/Resources/7zz"
+cp Resources/7zz/License.txt Resources/7zz/copying.txt Resources/7zz/unRarLicense.txt "$APP/Contents/Resources/7zz/"
 # OpenSSH's sftp-server for Linux servers without SFTP (WinEx copies it there; scripts/build-sftp-server.sh)
 mkdir -p "$APP/Contents/Resources/sftp-server"
 cp Resources/sftp-server/sftp-server-linux-* Resources/sftp-server/LICENCE "$APP/Contents/Resources/sftp-server/"
@@ -48,16 +52,19 @@ if [ -f "$SIGNING_KEYCHAIN" ]; then
   security unlock-keychain -p "$(cat "$HOME/.winex-signing/keychain-password")" "$SIGNING_KEYCHAIN"
   codesign --force --sign "$IDENTITY" --keychain "$SIGNING_KEYCHAIN" "$APP/Contents/Helpers/WinExStack" >/dev/null
   codesign --force --sign "$IDENTITY" --keychain "$SIGNING_KEYCHAIN" "$APP/Contents/Helpers/rclone" >/dev/null
+  codesign --force --sign "$IDENTITY" --keychain "$SIGNING_KEYCHAIN" "$APP/Contents/Helpers/7zz" >/dev/null
   codesign --force --sign "$IDENTITY" --keychain "$SIGNING_KEYCHAIN" "$APP" >/dev/null
 elif security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
   # CI: the workflow's temporary keychain
   codesign --force --sign "$IDENTITY" "$APP/Contents/Helpers/WinExStack" >/dev/null
   codesign --force --sign "$IDENTITY" "$APP/Contents/Helpers/rclone" >/dev/null
+  codesign --force --sign "$IDENTITY" "$APP/Contents/Helpers/7zz" >/dev/null
   codesign --force --sign "$IDENTITY" "$APP" >/dev/null
 else
   echo "(ad-hoc signature: run scripts/setup-signing.sh once to keep permissions across builds)"
   codesign --force --sign - "$APP/Contents/Helpers/WinExStack" >/dev/null
   codesign --force --sign - "$APP/Contents/Helpers/rclone" >/dev/null
+  codesign --force --sign - "$APP/Contents/Helpers/7zz" >/dev/null
   codesign --force --sign - "$APP" >/dev/null
 fi
 
