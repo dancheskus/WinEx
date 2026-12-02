@@ -2,5 +2,34 @@
 /// so separate pieces of work don't all edit English.swift. Merged into `English.all`;
 /// a key must be in one file only (scripts/check-translations.py checks).
 extension English {
-    static let filters: [String: String] = [:]
+    static let filters: [String: String] = [
+        // Search filter keys and values as the filter buttons write them (SearchSyntax)
+        "тип": "kind",
+        "расширение": "ext",
+        "размер": "size",
+        "дата": "date",
+        "создан": "created",
+        "документ": "document",
+        "изображение": "image",
+        "музыка": "music",
+        "видео": "video",
+        "архив": "archive",
+        "текст": "text",
+        "презентация": "presentation",
+        "таблица": "spreadsheet",
+        "образ": "diskimage",
+        "шрифт": "font",
+        "пустые": "empty",
+        "крошечные": "tiny",
+        "маленькие": "small",
+        "средние": "medium",
+        "большие": "large",
+        "огромные": "huge",
+        "гигантские": "gigantic",
+        "сегодня": "today",
+        "вчера": "yesterday",
+        "на этой неделе": "this week",
+        "в этом месяце": "this month",
+        "в этом году": "this year",
+    ]
 }
