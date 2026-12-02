@@ -104,7 +104,7 @@ enum DiskImages {
         return (process.terminationStatus, data, String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// «Подключить» in a file's context menu: opens the selection through its menu's target,
+    /// «Подключить образ» in a file's context menu: opens the selection through its menu's target,
     /// which mounts the image (a window shows the volume in the same tab). Its own action, so the
     /// menu doesn't give it «Открыть»'s icon and shortcut.
     @MainActor
@@ -114,7 +114,7 @@ enum DiskImages {
         static func item(opening actions: FileMenuActions) -> NSMenuItem {
             let target = MountMenuTarget()
             target.actions = actions
-            let item = NSMenuItem(title: L("Подключить"), action: #selector(mount(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: L("Подключить образ"), action: #selector(mount(_:)), keyEquivalent: "")
             item.target = target
             item.representedObject = target   // (a menu item's target isn't kept)
             item.image = MenuStyle.symbol("opticaldiscdrive")

@@ -41,8 +41,13 @@ struct DiskImagesTests {
         #expect(DiskImages.mountPoint(of: URL(fileURLWithPath: "/Users/me/none.iso"), inInfo: data) == nil)
     }
 
+    /// Tests that run `hdiutil attach` on this Mac (a mounted volume shows on the desktop):
+    /// only with WINEX_MOUNT_TESTS=1.
+    static let mountTests = ProcessInfo.processInfo.environment["WINEX_MOUNT_TESTS"] == "1"
+
     /// A real ISO (`hdiutil makehybrid`): mounted once, the second open finds the same volume.
-    @Test func anISOIsMountedOnceAndFoundTheSecondTime() throws {
+    @Test(.enabled(if: mountTests, "set WINEX_MOUNT_TESTS=1 to mount a real ISO"))
+    func anISOIsMountedOnceAndFoundTheSecondTime() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("winex-iso-\(UUID().uuidString)")
         let content = folder.appendingPathComponent("content")
         try FileManager.default.createDirectory(at: content, withIntermediateDirectories: true)
@@ -69,7 +74,8 @@ struct DiskImagesTests {
         #expect(volumes.filter { $0.hasPrefix(label) }.count == 1)
     }
 
-    @Test func aBrokenImageFailsWithHdiutilsMessage() throws {
+    @Test(.enabled(if: mountTests, "set WINEX_MOUNT_TESTS=1 to run hdiutil attach"))
+    func aBrokenImageFailsWithHdiutilsMessage() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("winex-iso-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -93,7 +99,7 @@ struct DiskImagesTests {
         }
         for name in ["disc.iso", "disc.cdr", "disc.img"] {
             let item = mountItem(name)
-            #expect(item?.title.hasSuffix(L("Подключить")) == true)
+            #expect(item?.title.hasSuffix(L("Подключить образ")) == true)
             // (Mounting is opening: in a window the volume opens in the same tab)
             actions.opened = 0
             (item?.target as? DiskImages.MountMenuTarget)?.mount(item)
