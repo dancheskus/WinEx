@@ -1,6 +1,6 @@
 ---
 name: build-app
-description: Build a fresh WinEx.app into the project's build folder (build/WinEx.app) with ./build.sh. Use PROACTIVELY when you judge a feature or fix in the app's code (Sources/, Resources/, Package.swift, build.sh) ready for the user to try — done, compiling, tests passing; not for work still in progress. Also on "собери", "сбилди", "build the app".
+description: Build a fresh WinEx.app into the project's build folder (build/WinEx.app) with ./build.sh, then quit every running WinEx and open the new build. Use PROACTIVELY when you judge a feature or fix in the app's code (Sources/, Resources/, Package.swift, build.sh) ready for the user to try — done, compiling, tests passing; not for work still in progress. Also on "собери", "сбилди", "build the app".
 ---
 
 # Build WinEx into build/
@@ -30,13 +30,25 @@ fixing things — one build at the end, not one per edit.
 2. Check it: `codesign --verify --deep build/WinEx.app` and the modification date
    (`stat -f '%Sm' build/WinEx.app/Contents/MacOS/WinEx`) — it must be now.
 
-3. Tell the user in one line that the new build is at `build/WinEx.app`.
+3. Only after a successful, verified build — automatically, without asking the user first:
+   quit every running WinEx and open the new one —
+
+   ```bash
+   cd /Users/danielshleifman/Desktop/WinEx && .claude/skills/build-app/relaunch.sh
+   ```
+
+   It quits each WinEx (from `/Applications`, `build/` or elsewhere; not the scenario runner's
+   copy in `build/scenario/`, not helpers like WinExStack) the way ⌘Q does, waits up to 10 s,
+   sends TERM to the PID of any that is still there, then runs `open build/WinEx.app` and
+   prints the PID and path now running. If it says WinEx did not start, find out why and say so.
+   The app stays running while it builds, so a failed build leaves the user's WinEx alone.
+
+4. Tell the user in one line that the new build is at `build/WinEx.app` and is running.
 
 ## Don't
 
 - Don't set `APP=` (that's for the scenario scripts' own copies) and don't copy the app anywhere else.
-- Don't quit, kill or relaunch any running WinEx (the user's own one may run from
-  `/Applications/WinEx.app` or from `build/`), and never `pkill` by path — the user opens the
-  build themselves.
+- Don't quit or relaunch WinEx any other way than `relaunch.sh`, never `pkill`/`killall` by
+  name or path, and never while a scenario run is still going.
 - Don't touch `/Applications/WinEx.app`.
 - Don't run it when only docs, tests or scripts changed, or nothing did.
