@@ -36,6 +36,8 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     private let previewPane = PreviewPane()
     private lazy var filesSplit = PreviewSplitView(files: fileList.view, pane: previewPane)
     private let statusLabel = NSTextField(labelWithString: "")
+    /// After the status: «Фильтр: Тип, Размер · Сбросить» while the list's column filters hide something.
+    private let filterStatus = FilterStatusView()
     /// The address bar's capsule (outlined in the accent colour while editing).
     private var addressCapsule = ToolbarCapsule(height: 32, views: [])
     private let breadcrumbs = BreadcrumbBar()
@@ -251,6 +253,8 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         statusLabel.textColor = .secondaryLabelColor
         let statusBar = NSView()
         statusBar.addSubview(statusLabel)
+        statusBar.addSubview(filterStatus)
+        filterStatus.onReset = { [weak self] in self?.fileList.resetFilters() }
         statusBar.addSubview(viewModeToggle)
         statusBar.addSubview(previewToggle)
 
@@ -262,7 +266,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         previewPane.onOpen = { [weak self] in self?.fileList.openSelected(nil) }
         filesSplit.isPaneShown = PreviewPane.isShownByDefault
         previewToggle.setSelected(filesSplit.isPaneShown, forSegment: 0)
-        for view in [tabBar, navBar, navStack, topSeparator, commandBar, splitView, bottomSeparator, statusBar, statusLabel, viewModeToggle, previewToggle, fileView] as [NSView] {
+        for view in [tabBar, navBar, navStack, topSeparator, commandBar, splitView, bottomSeparator, statusBar, statusLabel, filterStatus, viewModeToggle, previewToggle, fileView] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
         }
         content.addSubview(splitView)
@@ -325,6 +329,9 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             statusBar.heightAnchor.constraint(equalToConstant: 32),
             statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 14),
             statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            filterStatus.leadingAnchor.constraint(equalTo: statusLabel.trailingAnchor, constant: 16),
+            filterStatus.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            filterStatus.trailingAnchor.constraint(lessThanOrEqualTo: previewToggle.leadingAnchor, constant: -8),
             viewModeToggle.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -8),
             viewModeToggle.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             previewToggle.trailingAnchor.constraint(equalTo: viewModeToggle.leadingAnchor, constant: -8),
@@ -657,7 +664,8 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
         searchField.placeholderString = Settings.searchWholeMac ? L("Поиск на Mac") : L("Поиск: %@", searchFolder.displayName)
         updateSearchFold()
-        fileList.load(tab.url, select: tab.pendingSelection)
+        // (With the tab's own column filters: switching tabs keeps each one's)
+        fileList.load(tab.url, select: tab.pendingSelection, filters: tab.columnFilters)
         tab.pendingSelection = []
         updateCommandBarShown()
         updateViewModeControls()
@@ -1357,8 +1365,14 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func fileList(_ list: FileListViewController, didUpdateStatus status: String) {
         statusLabel.stringValue = status
+        filterStatus.show(list.filters.summary)
         updateCommandBar()
         updatePreviewPane()
+    }
+
+    func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters) {
+        guard list.location == selectedTab.location else { return }
+        selectedTab.columnFilters = filters
     }
 
     func fileList(_ list: FileListViewController, didChangeViewMode mode: ViewMode) {

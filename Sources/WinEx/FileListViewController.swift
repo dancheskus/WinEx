@@ -11,6 +11,12 @@ protocol FileListDelegate: AnyObject {
     func fileListGoUp(_ list: FileListViewController)
     func fileList(_ list: FileListViewController, didUpdateStatus status: String)
     func fileList(_ list: FileListViewController, didChangeViewMode mode: ViewMode)
+    /// The column filters were changed by the user (the tab keeps them for when it's shown again).
+    func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters)
+}
+
+extension FileListDelegate {
+    func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters) {}
 }
 
 /// Contents of the current folder. Shows the same items either as a table ("Details")
@@ -69,7 +75,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         MainActor.assumeIsolated { directory.map(CloudProgress.shared.unfollow) }
     }
     private var allItems: [FileItem] = []
+    /// What's shown: `allItems` that pass the column filters.
     private var items: [FileItem] = []
+    /// The Details header's column filters (they apply in every view); the tab's own, until it leaves the place.
+    private(set) var filters = FileFilters()
     #if DEBUG
     var debugShownTags: [String: [String]] { Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.tags.map(\.name)) }) }
     var debugShowsFinderLook: Bool { finderLook != nil }
@@ -199,12 +208,24 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             tableColumn.minWidth = column == .name ? 120 : 50
             tableColumn.isHidden = column == .folder || layout.hidden.contains(column)
             if column.isSortable { tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true) }
+            if FileFilters.isFilterable(column) {
+                // (Room at the right for the filter's «⌄»)
+                let cell = FilterHeaderCell(textCell: column.title)
+                cell.font = tableColumn.headerCell.font
+                tableColumn.headerCell = cell
+            }
             if column == .size { tableColumn.headerCell.alignment = .right }
             tableView.addTableColumn(tableColumn)
         }
         headerMenu.delegate = self
         let header = FileHeaderView()
         header.menu = headerMenu
+        header.isFilterable = { [weak self] index in self?.filterColumn(at: index) != nil }
+        header.isFiltered = { [weak self] index in
+            guard let self, let column = filterColumn(at: index) else { return false }
+            return !filters.values(in: column).isEmpty
+        }
+        header.onFilter = { [weak self] index in self?.showFilterMenu(forColumnAt: index) }
         tableView.headerView = header
         observers.add(NSTableView.columnDidMoveNotification, object: tableView) { [weak self] in self?.saveColumns() }
         // Widths the user set by dragging a column's edge — not the last column following the window
@@ -408,7 +429,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     // MARK: - Loading
 
-    func load(_ url: URL, select: [URL]) {
+    /// Shows `url`. `filters`: the column filters to show it with (a tab's own, shown again);
+    /// nil: kept if it's the place already shown, none otherwise.
+    func load(_ url: URL, select: [URL], filters: FileFilters? = nil) {
         stopSearch()
         searchNote = nil
         showDrives(false)
@@ -418,6 +441,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let location = Location(url)
         let previous = self.location
         self.location = location
+        // Another place: unfiltered (the same one loaded again keeps its filters)
+        if let filters {
+            self.filters = filters
+        } else if !FileFilters.survive(from: previous, to: location) {
+            self.filters.reset()
+        }
         switch location {
         case .network:
             // "Сеть": servers found by Bonjour; double-click mounts one
@@ -785,7 +814,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             FileItem.sort(&allItems, by: order)
             allItemsOrder = order
         }
-        items = allItems
+        items = filters.filter(allItems)
+        tableView.headerView?.needsDisplay = true
         groups = FileGroups(items, by: groupBy)
         collectionView.groups = groups
         updateGroupHeaders()
@@ -888,6 +918,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                             button: L("Открыть настройки «Полный доступ к диску»…")) { Places.openFullDiskAccessSettings() }
         } else if let errorMessage {
             emptyState.show(L("Нет доступа к папке"), detail: errorMessage)
+        } else if !filters.isEmpty, !allItems.isEmpty {
+            emptyState.show(L("Нет элементов, соответствующих фильтру"), button: L("Сбросить фильтр")) { [weak self] in
+                self?.resetFilters()
+            }
         } else if let searchNote {
             emptyState.show(searchNote)
         } else if case .search = location {
@@ -1778,6 +1812,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         }
         add(L("Столбец по размеру содержимого"), #selector(fitClickedColumn(_:))).isEnabled = headerMenuColumn != nil
         add(L("Все столбцы по размеру содержимого"), #selector(fitAllColumns(_:)))
+        // The clicked column's filter (what its «⌄» opens)
+        if let column = headerMenuColumn.flatMap({ FileColumn(rawValue: $0.identifier.rawValue) }), FileFilters.isFilterable(column) {
+            menu.addItem(.separator())
+            let item = menu.addItem(withTitle: L("Фильтр"), action: nil, keyEquivalent: "")
+            item.submenu = filterMenu(for: column)
+        }
+        if !filters.isEmpty {
+            add(L("Сбросить все фильтры"), #selector(resetAllFilters(_:)))
+        }
         menu.addItem(.separator())
         for column in FileColumn.allCases where column != .folder {
             let item = add(column.title, #selector(toggleColumn(_:)))
@@ -1789,6 +1832,48 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         menu.items.first { ($0.representedObject as? String) == FileColumn.name.rawValue }?.isEnabled = false
         MenuStyle.decorate(menu)
     }
+
+    // MARK: Column filters
+
+    /// The filterable column at a table column index (nil: none there, or not filterable).
+    private func filterColumn(at index: Int) -> FileColumn? {
+        guard tableView.tableColumns.indices.contains(index),
+              let column = FileColumn(rawValue: tableView.tableColumns[index].identifier.rawValue),
+              FileFilters.isFilterable(column) else { return nil }
+        return column
+    }
+
+    private func filterMenu(for column: FileColumn) -> NSMenu {
+        ColumnFilterMenu.make(for: column, filters: filters, items: allItems, toggle: { [weak self] value in
+            self?.changeFilters { $0.toggle(value, in: column) }
+        }, reset: { [weak self] in
+            self?.changeFilters { $0.reset(column) }
+        })
+    }
+
+    /// A header's «⌄»: the column's values under its cell.
+    private func showFilterMenu(forColumnAt index: Int) {
+        guard let column = filterColumn(at: index), let header = tableView.headerView else { return }
+        let cell = header.headerRect(ofColumn: index)
+        let point = NSPoint(x: cell.minX, y: header.isFlipped ? cell.maxY + 2 : cell.minY - 2)
+        filterMenu(for: column).popUp(positioning: nil, at: point, in: header)
+    }
+
+    private func changeFilters(_ change: (inout FileFilters) -> Void) {
+        var changed = filters
+        change(&changed)
+        guard changed != filters else { return }
+        filters = changed
+        refilter(keepSelection: true)
+        delegate?.fileList(self, didChangeFilters: filters)
+    }
+
+    /// «Сбросить»: every column unfiltered (the status bar, the empty list, the header's menu).
+    func resetFilters() {
+        changeFilters { $0.reset() }
+    }
+
+    @objc private func resetAllFilters(_ sender: Any?) { resetFilters() }
 
     @objc private func toggleColumn(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, id != FileColumn.name.rawValue,
@@ -2280,15 +2365,5 @@ enum FileColumn: String, CaseIterable {
                 "hidden": newValue.hidden.map(\.rawValue),
             ], forKey: key)
         }
-    }
-}
-
-/// Remembers which column a right click hit (for "Столбец по размеру содержимого").
-final class FileHeaderView: NSTableHeaderView {
-    private(set) var menuColumn = -1
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        menuColumn = column(at: convert(event.locationInWindow, from: nil))
-        return super.menu(for: event)
     }
 }
