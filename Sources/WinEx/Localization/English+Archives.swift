@@ -18,5 +18,15 @@ extension English {
         "Не удалось распаковать «%@»": "Couldn’t extract “%@”",
         "Введите пароль для «%@»": "Enter the password for “%@”",
         "Архив защищён паролем.": "The archive is password-protected.",
+        "Двойной щелчок по архиву:": "Double-click on an archive:",
+        "открыть как папку": "open as a folder",
+        "распаковать": "extract",
+        "ZIP, 7z, RAR, TAR: открыть как папку только для чтения или распаковать рядом. «Распаковать» есть и в контекстном меню.": "ZIP, 7z, RAR, TAR: open as a read-only folder or extract next to it. “Extract” is in the context menu too.",
+        "Архив открыт только для чтения — распакуйте его, чтобы изменить": "The archive is open read-only — extract it to change it",
+        "Файл «%@» не найден": "File “%@” not found",
+        "Не удалось открыть архив": "Couldn’t open the archive",
+        "Не удалось открыть архив: %@": "Couldn’t open the archive: %@",
+        "Открыть в другой программе…": "Open in Another App…",
+        "Поиск в архиве недоступен": "Search isn’t available in an archive",
     ]
 }

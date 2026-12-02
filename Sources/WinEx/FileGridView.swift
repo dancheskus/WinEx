@@ -763,6 +763,10 @@ final class FileCollectionView: NSCollectionView {
     var groups = FileGroups()
     /// Where files dropped at a point go: a folder item (with its index, to highlight) or the current folder.
     var dropTarget: ((NSPoint) -> (url: URL, index: Int?)?)?
+    /// A place that takes no drops (an opened archive): the operation shown while over it (nil:
+    /// drops go to `dropTarget` as usual); dropping calls `onRefusedDrop` (to say why).
+    var refusedDrop: ((NSDraggingInfo) -> NSDragOperation?)?
+    var onRefusedDrop: (() -> Void)?
     private var highlightedDropIndex: Int? {
         didSet {
             guard highlightedDropIndex != oldValue else { return }
@@ -1001,11 +1005,13 @@ final class FileCollectionView: NSCollectionView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        dropDestination(for: sender)?.operation ?? []
+        if let refused = refusedDrop?(sender) { return refused }
+        return dropDestination(for: sender)?.operation ?? []
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        dropDestination(for: sender)?.operation ?? []
+        if let refused = refusedDrop?(sender) { return refused }
+        return dropDestination(for: sender)?.operation ?? []
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -1016,6 +1022,10 @@ final class FileCollectionView: NSCollectionView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { highlightedDropIndex = nil }
+        if let refused = refusedDrop?(sender) {
+            if refused != [] { onRefusedDrop?() }
+            return false
+        }
         guard let destination = dropDestination(for: sender), destination.operation != [] else { return false }
         return FileDrop.perform(sender, into: destination.url)
     }

@@ -26,6 +26,8 @@ final class ExplorerTab {
     var canGoForward: Bool { !forwardStack.isEmpty }
     var canGoUp: Bool {
         if case .device(_, let path) = location { return !path.isEmpty }
+        // Inside an archive: up its folders, then out to the archive's folder
+        if case .archive = location { return true }
         return (url.isFileURL && url.path != "/") || Places.isServer(url)
     }
 
@@ -62,6 +64,11 @@ final class ExplorerTab {
 
     func goUp() {
         guard canGoUp else { return }
+        // (Out of an archive's top level: the archive selected in its folder)
+        if let up = ArchivePlace(url: url)?.up {
+            pendingSelection = [up.select]
+            return navigate(to: up.url)
+        }
         pendingSelection = [url]
         navigate(to: Self.parent(of: url))
     }

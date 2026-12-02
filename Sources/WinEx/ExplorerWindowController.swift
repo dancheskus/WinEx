@@ -426,6 +426,15 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// Whether a command can act on what's shown and selected now.
     private func canPerform(_ command: BarCommand) -> Bool {
         let selected = fileList.hasSelection && fileList.location != .trash
+        // An opened archive is read-only (copying out and Quick Look come with extraction)
+        if fileList.isInArchive {
+            switch command {
+            case .cut, .copy, .paste, .rename, .duplicate, .share, .airDrop, .delete, .compress, .quickLook, .new, .newFolder,
+                 .copyPath, .addToFavorites, .terminal, .properties:
+                return false
+            default: break
+            }
+        }
         switch command {
         case .cut, .copy, .rename, .duplicate, .share, .delete, .compress, .quickLook: return selected
         case .paste: return FileClipboard.shared.canPaste && fileList.canCreateItems
@@ -663,6 +672,11 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             searchField.stringValue = ""
         }
         searchField.placeholderString = Settings.searchWholeMac ? L("Поиск на Mac") : L("Поиск: %@", searchFolder.displayName)
+        // No search inside an archive (its column filters work)
+        let inArchive = tab.location.isArchive
+        searchField.isEnabled = !inArchive
+        searchButton.isEnabled = !inArchive
+        if inArchive { searchField.placeholderString = L("Поиск в архиве недоступен") }
         updateSearchFold()
         // (With the tab's own column filters: switching tabs keeps each one's)
         fileList.load(tab.url, select: tab.pendingSelection, filters: tab.columnFilters)
@@ -675,6 +689,13 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         window?.title = tab.title
         sidebar.highlight(tab.url)
         tabBar.reload()
+        Self.forgetUnshownArchives()
+    }
+
+    /// Archives (their listings and passwords) no tab of any window shows any more are forgotten.
+    static func forgetUnshownArchives() {
+        let urls = AppDelegate.shared.windowControllers.flatMap { $0.tabs.map(\.url) }
+        ArchiveBrowser.keepOnly(ArchiveBrowser.archives(shownBy: urls))
     }
 
     @objc func connectToServer(_ sender: Any?) {
@@ -812,6 +833,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         tabs.remove(at: index)
         if index < selectedIndex || selectedIndex >= tabs.count { selectedIndex -= 1 }
         if wasSelected { showSelectedTab() } else { tabBar.reload() }
+        Self.forgetUnshownArchives()
     }
 
     func moveTab(from source: Int, to destination: Int) {
@@ -1015,6 +1037,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     @objc func cut(_ sender: Any?) { fileList.cut(sender) }
 
     @objc func focusSearchField(_ sender: Any?) {
+        guard searchField.isEnabled else { return NSSound.beep() }
         // (A hidden field can't take the focus: unfold it first)
         updateSearchFold(open: true)
         window?.makeFirstResponder(searchField)
@@ -1245,6 +1268,12 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         } else {
             path = (raw as NSString).expandingTildeInPath
         }
+        // A path through an archive («…/file.zip/folder»): that folder of it
+        if !path.isEmpty, !FileManager.default.fileExists(atPath: path) || ArchiveBrowser.canBrowse(URL(fileURLWithPath: path)),
+           let place = ArchivePlace.typed(path) {
+            window?.makeFirstResponder(fileList.focusView)
+            return navigate(to: place.url)
+        }
         guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else {
             NSSound.beep()
             return
@@ -1318,8 +1347,25 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             }
             return
         }
-        // An alias opens what it points to; an archive is extracted next to itself, like Finder
+        // Inside an archive: a folder of it is shown like any folder; a file of it is opened by its browser
+        if let place = ArchivePlace(url: url) {
+            if let browser = ArchiveBrowser.existing(for: place.archive), let index = browser.index, !index.isFolder(place.path) {
+                return browser.openFile(at: place.path, in: window)
+            }
+            switch target {
+            case .current: navigate(to: url)
+            case .newTab: addTab(url: url, select: false)
+            case .newWindow: AppDelegate.shared.openWindow(at: url)
+            }
+            return
+        }
+        // An alias opens what it points to. An archive opens as a folder (Settings ▸ Основные can
+        // make double-click extract it next to itself, like Finder; a new tab or window still
+        // shows it as a folder)
         let url = FileCommands.resolved(url)
+        if ArchiveBrowser.opensAsFolder(url) || (target != .current && ArchiveBrowser.canBrowse(url)) {
+            return fileList(list, open: ArchivePlace(archive: url).url, in: target)
+        }
         if FileCommands.canExtract(url), target == .current {
             FileCommands.extract(url)
             return
@@ -1345,8 +1391,27 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     /// "Показать в папке" for a search result: its folder, with it selected.
     func fileList(_ list: FileListViewController, reveal url: URL) {
+        // (An archive's item: its folder in the archive — the archive's own top, the folder it's in)
+        if let up = ArchivePlace(url: url)?.up {
+            selectedTab.pendingSelection = [up.select]
+            return navigate(to: up.url)
+        }
         selectedTab.pendingSelection = [url]
         navigate(to: url.deletingLastPathComponent())
+    }
+
+    /// An archive's password was cancelled: back where the user was (or, with nowhere to go back
+    /// to, the archive's folder with the archive selected).
+    func fileList(_ list: FileListViewController, didCancelArchive place: ArchivePlace) {
+        let tab = selectedTab
+        guard list.location == tab.location else { return }
+        if tab.canGoBack {
+            tab.goBack()
+        } else {
+            tab.pendingSelection = [place.archive]
+            tab.replace(with: place.archive.deletingLastPathComponent())
+        }
+        showSelectedTab()
     }
 
     func fileList(_ list: FileListViewController, browse package: URL) {
@@ -1444,6 +1509,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         customizer?.close()
         fileList.stopWatching()
         AppDelegate.shared.windowControllerDidClose(self)
+        Self.forgetUnshownArchives()
     }
 }
 
