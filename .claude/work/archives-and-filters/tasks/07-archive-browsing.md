@@ -1,5 +1,5 @@
 # 07: Archive as folder: browsing, read-only, password, setting
-**Status:** review
+**Status:** done
 **Blocked by:** 04, 05, 06
 **Owns files:** Sources/WinEx/Location.swift, Sources/WinEx/FileListViewController.swift, Sources/WinEx/ExplorerWindowController.swift, Sources/WinEx/ExplorerTab.swift, Sources/WinEx/BreadcrumbBar.swift, Sources/WinEx/AppDelegate.swift, Sources/WinEx/SettingsWindowController.swift, Sources/WinEx/SettingsPanes.swift, Sources/WinEx/ArchiveBrowser.swift (new), Tests/WinExTests/ (new test file), Sources/WinEx/Localization/English+Archives.swift
 ## What to build

@@ -62,3 +62,4 @@ Wave 6:            10 Scenarios, README, final check (← all)
 - Wave 4: dispatched 07.
 - 07 verified (diff reviewed: ArchivePlace URL, opening paths, read-only gating, search disabled, password lifetime) and merged; merged: 236 tests, translations 1190/0/0. Desktop/portal open-in-window already done by 07 (AppDelegate.open).
 - Wave 5: dispatched 08 and 09. Ownership tweak: canPerform's .copy/.quickLook in ExplorerWindowController re-enabled by 09 (owns that file), not 08.
+- 08 and 09 stopped by the API rate limit mid-work; resumed both agents after the reset (same worktrees).
