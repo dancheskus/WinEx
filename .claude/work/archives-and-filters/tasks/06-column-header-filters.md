@@ -1,5 +1,5 @@
 # 06: Column header filters in Details view
-**Status:** review
+**Status:** done
 **Blocked by:** 03
 **Owns files:** Sources/WinEx/FileListViewController.swift, Sources/WinEx/FileFilters.swift (UI-facing additions only), Tests/WinExTests/ (new test file if needed), Sources/WinEx/Localization/English+Filters.swift
 ## What to build
