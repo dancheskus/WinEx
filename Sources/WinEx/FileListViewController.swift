@@ -1089,12 +1089,14 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     // MARK: Finder file commands
 
     @objc func duplicate(_ sender: Any?) { FileCommands.duplicate(targetURLs) }
-    @objc func compress(_ sender: Any?) { FileCommands.compress(targetURLs) }
+    /// «Сжать в ▸ ZIP · 7z · TAR · TAR.GZ» (the format is the menu item's).
+    @objc func compress(_ sender: Any?) { FileCommands.compress(targetURLs, as: .chosen(by: sender)) }
     @objc func makeAlias(_ sender: Any?) { FileCommands.makeAliases(targetURLs) }
 
-    @objc func extractArchive(_ sender: Any?) {
-        targetURLs.filter(FileCommands.isZip).forEach(FileCommands.extract)
-    }
+    @objc func extractArchive(_ sender: Any?) { FileCommands.extract(targetURLs) }
+
+    /// «Распаковать в…»: into a folder the user picks.
+    @objc func extractArchiveTo(_ sender: Any?) { FileCommands.extract(targetURLs, askingForFolderIn: view.window) }
 
     @objc func showOriginal(_ sender: Any?) {
         guard let url = targetURLs.first else { return }
@@ -1462,7 +1464,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             return !targetRows.isEmpty
         case #selector(showOriginal(_:)): return targetURLs.contains(where: FileCommands.isAlias)
         case #selector(showPackageContents(_:)): return targetURLs.contains(where: FileCommands.isPackage)
-        case #selector(extractArchive(_:)): return targetURLs.contains(where: FileCommands.isZip)
+        case #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)): return targetURLs.contains(where: FileCommands.canExtract)
         case #selector(paste(_:)):
             return FileClipboard.shared.canPaste
         case #selector(changeViewMode(_:)):

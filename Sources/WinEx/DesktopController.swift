@@ -1661,7 +1661,7 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
              #selector(makeAlias(_:)): return !selection.isEmpty
         case #selector(showOriginal(_:)): return selectedFileURLs.contains(where: FileCommands.isAlias)
         case #selector(showPackageContents(_:)): return selectedFileURLs.contains(where: FileCommands.isPackage)
-        case #selector(extractArchive(_:)): return selectedFileURLs.contains(where: FileCommands.isZip)
+        case #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)): return selectedFileURLs.contains(where: FileCommands.canExtract)
         default: return true
         }
     }
@@ -1745,9 +1745,11 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
     // MARK: Finder file commands
 
     @objc func duplicate(_ sender: Any?) { FileCommands.duplicate(selectedFileURLs) }
-    @objc func compress(_ sender: Any?) { FileCommands.compress(selectedFileURLs) }
+    @objc func compress(_ sender: Any?) { FileCommands.compress(selectedFileURLs, as: .chosen(by: sender)) }
     @objc func makeAlias(_ sender: Any?) { FileCommands.makeAliases(selectedFileURLs) }
-    @objc func extractArchive(_ sender: Any?) { selectedFileURLs.filter(FileCommands.isZip).forEach(FileCommands.extract) }
+    @objc func extractArchive(_ sender: Any?) { FileCommands.extract(selectedFileURLs) }
+    // (No sheet on the desktop: the panel is a window of its own)
+    @objc func extractArchiveTo(_ sender: Any?) { FileCommands.extract(selectedFileURLs, askingForFolderIn: nil) }
 
     @objc func showOriginal(_ sender: Any?) {
         guard let url = selectedFileURLs.first else { return }

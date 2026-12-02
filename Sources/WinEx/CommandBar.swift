@@ -265,6 +265,11 @@ final class CommandBar: NSView, NSDraggingSource {
     /// "…": the commands that didn't fit (their menus as submenus), then its own.
     func moreMenuWithOverflow() -> NSMenu? {
         let menu = moreMenu?() ?? NSMenu()
+        // In "…" «Сжать в ZIP-файл» offers every format: «Сжать в ▸ ZIP · 7z · TAR · TAR.GZ» (the
+        // button on the bar itself makes a ZIP)
+        for item in menu.items where item.action == #selector(FileMenuActions.compress(_:)) && item.submenu == nil {
+            Self.offerCompressionFormats(item)
+        }
         guard !overflow.isEmpty else { return menu }
         menu.autoenablesItems = false
         for (index, button) in overflow.enumerated() {
@@ -274,6 +279,10 @@ final class CommandBar: NSView, NSDraggingSource {
             item.state = button.isOn ? .on : .off
             if let command = button.command, command.isMenu {
                 item.submenu = menuProvider?(command)
+            } else if button.command == .compress, let action = button.action, let target = button.target {
+                item.action = action
+                item.target = target
+                Self.offerCompressionFormats(item)
             } else {
                 item.action = #selector(performOverflow(_:))
                 item.target = self
@@ -283,6 +292,13 @@ final class CommandBar: NSView, NSDraggingSource {
         }
         if menu.items.count > overflow.count { menu.insertItem(.separator(), at: overflow.count) }
         return menu
+    }
+
+    /// Turns a «Сжать в ZIP-файл» item into «Сжать в ▸» with a format each, sent where it was.
+    private static func offerCompressionFormats(_ item: NSMenuItem) {
+        item.title = L("Сжать в")
+        item.submenu = CompressionFormat.menu(target: item.target)
+        item.action = nil
     }
 
     @objc private func performOverflow(_ sender: NSMenuItem) {
