@@ -1,5 +1,5 @@
 # 01: Translations split into part files
-**Status:** review
+**Status:** done
 **Blocked by:** None
 **Owns files:** Sources/WinEx/Localization/Localization.swift, Sources/WinEx/Localization/English.swift (only if needed for the merge), Sources/WinEx/Localization/English+Archives.swift (new), Sources/WinEx/Localization/English+Filters.swift (new), Sources/WinEx/Localization/English+DiskImages.swift (new), scripts/check-translations.py
 ## What to build

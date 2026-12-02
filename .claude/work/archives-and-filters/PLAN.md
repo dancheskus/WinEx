@@ -34,10 +34,10 @@ Wave 6:            10 Scenarios, README, final check (← all)
 ## Tasks
 | # | Title | Blocked by | Status | Branch / worker | Attempts |
 |---|-------|-----------|--------|-----------------|----------|
-| 01 | Translations split into part files | — | todo | | 0 |
-| 02 | Archive engine (7zz, bsdtar, formats, listing, extract, passwords) | 01 | todo | | 0 |
-| 03 | Filter model + search syntax + search filtering | 01 | todo | | 0 |
-| 04 | ISO/CDR/IMG mounting | 01 | todo | | 0 |
+| 01 | Translations split into part files | — | done | worktree-agent-ae697e69804232efb @ a1212a5 | 1 |
+| 02 | Archive engine (7zz, bsdtar, formats, listing, extract, passwords) | 01 | in_progress | worker-02 (worktree) | 1 |
+| 03 | Filter model + search syntax + search filtering | 01 | in_progress | worker-03 (worktree) | 1 |
+| 04 | ISO/CDR/IMG mounting | 01 | in_progress | worker-04 (worktree) | 1 |
 | 05 | Compress to / extract all formats | 02, 04 | todo | | 0 |
 | 06 | Column header filters in Details view | 03 | todo | | 0 |
 | 07 | Archive as folder: browsing, read-only, password, setting | 04, 05, 06 | todo | | 0 |
@@ -47,3 +47,6 @@ Wave 6:            10 Scenarios, README, final check (← all)
 
 ## Log
 - Plan written; baseline recorded.
+- Wave 1: dispatched 01.
+- 01 verified (diff reviewed, build/142 tests/translations clean), merged ff into feature branch. Note for workers: one key per line in English part files.
+- Wave 2: dispatched 02, 03, 04.
