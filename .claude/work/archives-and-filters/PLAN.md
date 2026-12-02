@@ -43,7 +43,7 @@ Wave 6:            10 Scenarios, README, final check (← all)
 | 07 | Archive as folder: browsing, read-only, password, setting | 04, 05, 06 | done | worktree-agent-ae23f4a75ae2d5374 @ 120563e | 1 |
 | 08 | Out of the archive: copy, drag, open, Quick Look, desktop | 07 | done | worktree-agent-a8e0cb2d222eae88d @ 77fe0e0 | 1 |
 | 09 | Search filter buttons + «Распаковать всё» | 03, 07 | done | worktree-agent-abc9b8cbffe3c46fb @ c8b82fe | 1 |
-| 10 | Scenarios, README, final check | 01–09 | in_progress | worker-10 (worktree) | 1 |
+| 10 | Scenarios, README, final check | 01–09 | done | worktree-agent-afadc01a3d70c5ceb @ c8ff1b1 | 1 |
 
 ## Log
 - Plan written; baseline recorded.
@@ -66,3 +66,4 @@ Wave 6:            10 Scenarios, README, final check (← all)
 - 09 verified (notes reviewed: ContextualCommand separate from BarCommand, checked-by-meaning, overflow, canPerform copy/quickLook re-enabled) and merged; merged: 250 tests, translations 1197/0/0.
 - 08 verified and merged (deviation: cache per session-<pid>, removeSession at quit; known limits: paste into other apps extracts synchronously on the main thread, name clashes get «(2)»); merged: 259 tests, translations 1203/0/0.
 - Wave 6: dispatched 10.
+- 10 verified and merged (fixed by worker: preview placeholder layout, AppleDouble «._x» hidden in archives). Integration gate: «Тексты» → «Текст» in search Type menu; scenario send() falls back to the scenario window when WinEx isn't frontmost (archives/iso failed on that only). Final: build OK, 261 tests, translations 1202/0/0, scenarios archives/iso/filters pass, /Volumes clean.

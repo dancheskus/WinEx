@@ -1,5 +1,5 @@
 # 10: Scenarios, README, final check
-**Status:** review
+**Status:** done
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 09
 **Owns files:** Sources/WinEx/Debug/, scripts/run-scenario.sh (if it lists scenarios), README.md
 ## What to build
