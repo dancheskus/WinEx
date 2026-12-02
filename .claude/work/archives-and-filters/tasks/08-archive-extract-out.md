@@ -1,5 +1,5 @@
 # 08: Out of the archive: copy, drag, open, Quick Look, desktop
-**Status:** review
+**Status:** done
 **Blocked by:** 07
 **Owns files:** Sources/WinEx/FileListViewController.swift, Sources/WinEx/ArchiveBrowser.swift, Sources/WinEx/FileClipboard.swift, Sources/WinEx/QuickLook.swift, Sources/WinEx/PreviewPane.swift, Sources/WinEx/AppDelegate.swift, Sources/WinEx/DesktopController.swift, Sources/WinEx/DesktopPortal.swift, Tests/WinExTests/ (new test file), Sources/WinEx/Localization/English+Archives.swift
 ## What to build

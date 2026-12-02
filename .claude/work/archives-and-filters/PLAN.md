@@ -41,9 +41,9 @@ Wave 6:            10 Scenarios, README, final check (← all)
 | 05 | Compress to / extract all formats | 02, 04 | done | worktree-agent-a98e8db4864967cd1 @ 88b2a38 | 1 |
 | 06 | Column header filters in Details view | 03 | done | worktree-agent-a8f3151710f03f58b @ 8cc70fe | 2 |
 | 07 | Archive as folder: browsing, read-only, password, setting | 04, 05, 06 | done | worktree-agent-ae23f4a75ae2d5374 @ 120563e | 1 |
-| 08 | Out of the archive: copy, drag, open, Quick Look, desktop | 07 | in_progress | worker-08 (worktree) | 1 |
+| 08 | Out of the archive: copy, drag, open, Quick Look, desktop | 07 | done | worktree-agent-a8e0cb2d222eae88d @ 77fe0e0 | 1 |
 | 09 | Search filter buttons + «Распаковать всё» | 03, 07 | done | worktree-agent-abc9b8cbffe3c46fb @ c8b82fe | 1 |
-| 10 | Scenarios, README, final check | 01–09 | todo | | 0 |
+| 10 | Scenarios, README, final check | 01–09 | in_progress | worker-10 (worktree) | 1 |
 
 ## Log
 - Plan written; baseline recorded.
@@ -64,3 +64,5 @@ Wave 6:            10 Scenarios, README, final check (← all)
 - Wave 5: dispatched 08 and 09. Ownership tweak: canPerform's .copy/.quickLook in ExplorerWindowController re-enabled by 09 (owns that file), not 08.
 - 08 and 09 stopped by the API rate limit mid-work; resumed both agents after the reset (same worktrees).
 - 09 verified (notes reviewed: ContextualCommand separate from BarCommand, checked-by-meaning, overflow, canPerform copy/quickLook re-enabled) and merged; merged: 250 tests, translations 1197/0/0.
+- 08 verified and merged (deviation: cache per session-<pid>, removeSession at quit; known limits: paste into other apps extracts synchronously on the main thread, name clashes get «(2)»); merged: 259 tests, translations 1203/0/0.
+- Wave 6: dispatched 10.
