@@ -18,8 +18,13 @@ final class FileClipboard {
     private var pasteboard: NSPasteboard { .general }
 
     var canPaste: Bool {
-        pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        // (Items copied in an archive first: asking for their file URLs would extract them)
+        ArchiveClipboardItems.isOn(pasteboard)
+            || pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
     }
+
+    /// Gives other apps the files of items copied in an archive (kept while the pasteboard has them).
+    private var archiveFiles: ArchiveClipboardFiles?
 
     func isCut(_ url: URL) -> Bool {
         !cutPaths.isEmpty && cutPaths.contains(url.path)
@@ -31,6 +36,27 @@ final class FileClipboard {
         setCut([])
     }
 
+    /// ⌘C inside an archive: pasting extracts the items (in WinEx with its progress window;
+    /// other apps get the files extracted into the cache when they paste).
+    func copy(fromArchive items: ArchiveClipboardItems) {
+        guard !items.paths.isEmpty else { return }
+        let files = ArchiveClipboardFiles(items)
+        files.onFinished = { [weak self, weak files] in
+            if let self, self.archiveFiles === files { self.archiveFiles = nil }
+        }
+        archiveFiles = files
+        items.write(to: pasteboard, provider: files)
+        setCut([])
+    }
+
+    /// Quitting: items copied in an archive leave the pasteboard (their files would be gone with
+    /// the cache, and the pasteboard would ask to extract them all first).
+    func forgetArchiveItems() {
+        guard archiveFiles != nil, ArchiveClipboardItems.isOn(pasteboard) else { return }
+        pasteboard.clearContents()
+        archiveFiles = nil
+    }
+
     func cut(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         write(urls)
@@ -38,8 +64,12 @@ final class FileClipboard {
         setCut(Set(urls.map(\.path)))
     }
 
-    /// Pastes into `directory`: moves if the pasteboard holds our cut files, copies otherwise.
-    func paste(into directory: URL) {
+    /// Pastes into `directory`: moves if the pasteboard holds our cut files, copies otherwise;
+    /// items copied in an archive are extracted there (a sheet on `window` for its password).
+    func paste(into directory: URL, window: NSWindow? = nil) {
+        if let items = ArchiveClipboardItems.read(from: pasteboard) {
+            return ArchiveBrowser.paste(items, into: directory, window: window)
+        }
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         guard !urls.isEmpty else {
             NSSound.beep()

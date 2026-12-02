@@ -54,3 +54,20 @@ enum QuickLook {
         return true
     }
 }
+
+/// An item of an archive in the Quick Look panel: its name while it's being extracted, then the
+/// extracted file (`fileURL`).
+final class ArchivePreviewItem: NSObject, QLPreviewItem {
+    /// The item's URL in the list (an `ArchivePlace`).
+    let itemURL: URL
+    let title: String
+    var fileURL: URL?
+
+    init(itemURL: URL, title: String) {
+        self.itemURL = itemURL
+        self.title = title
+    }
+
+    var previewItemURL: URL! { fileURL }
+    var previewItemTitle: String! { title }
+}
