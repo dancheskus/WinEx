@@ -39,5 +39,14 @@ extension English {
         "Сбросить все фильтры": "Clear all filters",
         "Нет элементов, соответствующих фильтру": "No items match the filter",
         "Показать все элементы папки": "Show all items in the folder",
+        // Search results' command bar buttons (ContextualCommand)
+        "Любая": "Any",
+        "Любой": "Any",
+        "На этой неделе": "This Week",
+        "В этом месяце": "This Month",
+        "В этом году": "This Year",
+        "Тексты": "Text Files",
+        // Inside an archive (ContextualCommand)
+        "Распаковать всё": "Extract All",
     ]
 }

@@ -371,6 +371,13 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             default: nil
             }
         }
+        commandBar.contextualMenuProvider = { [weak self] command in self?.searchFilterMenu(command) }
+        commandBar.contextualAction = { [weak self] command in
+            switch command {
+            case .extractAll: self.map { (#selector(ExplorerWindowController.extractWholeArchive(_:)), $0) }
+            default: nil
+            }
+        }
         commandBar.moreMenu = { [weak self] in self?.commandMoreMenu() }
         commandBar.onCustomize = { [weak self] in self?.customizeCommandBar(nil) }
         commandBar.onHide = { [weak self] in self?.toggleCommandBar(nil) }
@@ -426,10 +433,10 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// Whether a command can act on what's shown and selected now.
     private func canPerform(_ command: BarCommand) -> Bool {
         let selected = fileList.hasSelection && fileList.location != .trash
-        // An opened archive is read-only (copying out and Quick Look come with extraction)
+        // An opened archive is read-only (copying out and Quick Look extract what they need)
         if fileList.isInArchive {
             switch command {
-            case .cut, .copy, .paste, .rename, .duplicate, .share, .airDrop, .delete, .compress, .quickLook, .new, .newFolder,
+            case .cut, .paste, .rename, .duplicate, .share, .airDrop, .delete, .compress, .new, .newFolder,
                  .copyPath, .addToFavorites, .terminal, .properties:
                 return false
             default: break
@@ -451,6 +458,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         let onDevice: Bool
         if case .device = Location(selectedTab.url) { onDevice = true } else { onDevice = false }
         let shown = Settings.showCommandBar && !onDevice
+        commandBar.contextualCommands = ContextualCommand.commands(for: Location(selectedTab.url))
         commandBar.isHidden = !shown
         commandBarHeight.constant = shown ? CommandBar.height : 0
         viewCapsule?.isHidden = Settings.showCommandBar || onDevice
@@ -487,6 +495,52 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         applyAll.target = self
         applyAll.image = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: nil)
         return menu
+    }
+
+    /// «Дата изменения ▾», «Тип ▾», «Размер ▾» over search results: the values of the field's
+    /// filter expression, the current one checked (typed by hand too); a choice rewrites the
+    /// expression and searches again.
+    private func searchFilterMenu(_ command: ContextualCommand) -> NSMenu? {
+        guard command.isMenu else { return nil }
+        let text = searchField.stringValue
+        let menu = NSMenu()
+        for (index, choice) in command.choices.enumerated() {
+            let item = menu.addItem(withTitle: choice.title, action: #selector(chooseSearchFilter(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = SearchFilterPick(command: command, choice: choice)
+            item.state = command.isChecked(choice, in: text) ? .on : .off
+            // «Любой» apart from the values
+            if index == 0, command.choices.count > 1 { menu.addItem(.separator()) }
+        }
+        return menu
+    }
+
+    /// What a search filter menu item writes.
+    private final class SearchFilterPick: NSObject {
+        let command: ContextualCommand
+        let choice: ContextualCommand.Choice
+        init(command: ContextualCommand, choice: ContextualCommand.Choice) {
+            self.command = command
+            self.choice = choice
+        }
+    }
+
+    @objc private func chooseSearchFilter(_ sender: NSMenuItem) {
+        guard let pick = sender.representedObject as? SearchFilterPick else { return }
+        let text = pick.command.text(choosing: pick.choice, in: searchField.stringValue)
+        updateSearchFold(open: true)
+        searchField.stringValue = text
+        searchSettle?.cancel()
+        search(for: text)
+        updateSearchFold()
+    }
+
+    /// «Распаковать всё» inside an archive: the whole archive next to it, with the password
+    /// already given for it.
+    @objc func extractWholeArchive(_ sender: Any?) {
+        guard case .archive(let archive, _) = Location(selectedTab.url) else { return NSSound.beep() }
+        let browser = fileList.archiveBrowser ?? ArchiveBrowser.existing(for: archive)
+        FileCommands.extract(archive, password: browser?.password, window: window)
     }
 
     /// "…": the less frequent commands (those not on the bar itself).
