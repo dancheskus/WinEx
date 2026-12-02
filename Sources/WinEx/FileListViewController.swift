@@ -300,10 +300,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         collectionView.onSelectionChange = { [weak self] in self?.updateStatus() }
         collectionView.itemName = { [weak self] index in self?.items[index].name ?? "" }
         collectionView.draggingItems = { [weak self] indexes in
-            guard let self, !self.isInArchive else { return [] }
-            return indexes.map { index in
+            guard let self else { return [] }
+            return indexes.compactMap { index in
                 let file = self.items[index]
-                let item = NSDraggingItem(pasteboardWriter: file.url as NSURL)
+                // (An archive's items: promised files, extracted where they're dropped)
+                guard let writer = self.dragWriter(for: file) else { return nil }
+                let item = NSDraggingItem(pasteboardWriter: writer)
                 // The picture the window shows (a preview, not the file type's icon), over the icon
                 // as it's drawn — same size, same proportions
                 let image = self.image(for: file)
@@ -466,6 +468,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         self.location = location
         archiveLoading = false
         archiveError = nil
+        // (Quick Look's extracted files: a changed archive is extracted again)
+        archivePreviewItems = [:]
         if !location.isArchive {
             archiveBrowser = nil
             archiveWatcher = nil
@@ -750,14 +754,14 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         return true
     }
 
-    /// Unavailable inside an archive (it is read-only; copying out, Quick Look… come with extraction).
+    /// Unavailable inside an archive (it is read-only; copy, Quick Look and opening extract on demand).
     private static let archiveUnavailable: Set<Selector> = [
-        #selector(cut(_:)), #selector(copy(_:)), #selector(paste(_:)), #selector(moveToTrash(_:)), #selector(deleteForever(_:)),
+        #selector(cut(_:)), #selector(paste(_:)), #selector(moveToTrash(_:)), #selector(deleteForever(_:)),
         #selector(renameSelected(_:)), #selector(duplicate(_:)), #selector(compress(_:)), #selector(makeAlias(_:)),
         #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)), #selector(newFolder(_:)), #selector(createNewItem(_:)),
         #selector(share(_:)), #selector(sendViaAirDrop(_:)), #selector(openInTerminal(_:)), #selector(assignTags(_:)),
         #selector(customizeFolder(_:)), #selector(showProperties(_:)), #selector(copyPath(_:)), #selector(addToFavorites(_:)),
-        #selector(showOriginal(_:)), #selector(showPackageContents(_:)), #selector(quickLook(_:)), #selector(toggleTag(_:)),
+        #selector(showOriginal(_:)), #selector(showPackageContents(_:)), #selector(toggleTag(_:)),
         #selector(putBackFromTrash(_:)), #selector(emptyTrash(_:)), #selector(revealInFolder(_:)),
     ]
 
@@ -1412,14 +1416,18 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func copy(_ sender: Any?) {
-        if refusedInArchive(explain: false) { return }
+        if isInArchive {
+            // Pasting extracts them
+            guard let copied = ArchiveClipboardItems(urls: targetURLs) else { return NSSound.beep() }
+            return FileClipboard.shared.copy(fromArchive: copied)
+        }
         FileClipboard.shared.copy(targetURLs)
     }
 
     @objc func paste(_ sender: Any?) {
         if refusedInArchive() { return }
         guard let directory else { return }
-        FileClipboard.shared.paste(into: directory)
+        FileClipboard.shared.paste(into: directory, window: view.window)
     }
 
     /// Dims cut items (and un-dims them when the cut is cancelled) without reloading.
@@ -1449,7 +1457,6 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func quickLook(_ sender: Any?) {
-        if refusedInArchive(explain: false) { return }
         // A right-clicked item that isn't selected becomes the selection, so the panel shows it
         if clickedIndex >= 0 && !selectedIndexes.contains(clickedIndex) { setSelection(IndexSet(integer: clickedIndex)) }
         QuickLook.toggle(for: self)
@@ -1473,7 +1480,47 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
-        selectedURLs[index] as NSURL
+        let urls = selectedURLs
+        guard urls.indices.contains(index) else { return nil }
+        if isInArchive { return archivePreviewItem(for: urls[index]) }
+        return urls[index] as NSURL
+    }
+
+    /// The Quick Look items of an archive's entries (extracted on demand), kept while it's shown.
+    private var archivePreviewItems: [URL: ArchivePreviewItem] = [:]
+
+    /// An archive's item in Quick Look: its name until it's extracted into the cache (a folder
+    /// stands in for a folder, nothing is extracted for it), then the file itself.
+    private func archivePreviewItem(for url: URL) -> QLPreviewItem {
+        if let known = archivePreviewItems[url] { return known }
+        guard let place = ArchivePlace(url: url), let browser = archiveBrowser, browser.archive == place.archive,
+              let entry = browser.index?.entry(at: place.path) else {
+            return ArchivePreviewItem(itemURL: url, title: url.lastPathComponent)
+        }
+        let item = ArchivePreviewItem(itemURL: url, title: entry.name)
+        archivePreviewItems[url] = item
+        if entry.isFolder {
+            item.fileURL = try? ArchiveCache.folderStandIn(for: place.path, in: place.archive)
+            return item
+        }
+        let window = view.window
+        Task { @MainActor [weak self] in
+            let file = try? await browser.extractToCache(place.path, in: window)
+            item.fileURL = file
+            // (Cancelled or failed: asked again next time)
+            if file == nil { self?.archivePreviewItems[url] = nil }
+            if let self, QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+               panel.isVisible, panel.dataSource === self, panel.currentPreviewItem === item {
+                panel.refreshCurrentPreviewItem()
+            }
+        }
+        return item
+    }
+
+    /// The URL of the list's item a Quick Look item shows.
+    private func listURL(of item: QLPreviewItem?) -> URL? {
+        if let item = item as? ArchivePreviewItem { return item.itemURL }
+        return item?.previewItemURL
     }
 
     func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
@@ -1482,7 +1529,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// The panel zooms out of (and back into) the file's icon.
     func previewPanel(_ panel: QLPreviewPanel!, sourceFrameOnScreenFor item: QLPreviewItem!) -> NSRect {
-        guard let url = item?.previewItemURL else { return .zero }
+        guard let url = listURL(of: item) else { return .zero }
         return iconFrameOnScreen(for: url)
     }
 
@@ -1498,7 +1545,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func previewPanel(_ panel: QLPreviewPanel!, transitionImageFor item: QLPreviewItem!,
                       contentRect: UnsafeMutablePointer<NSRect>!) -> Any! {
-        guard let url = item?.previewItemURL, let image = iconView(for: url)?.image else { return nil }
+        guard let url = listURL(of: item), let image = iconView(for: url)?.image else { return nil }
         contentRect?.pointee = NSRect(origin: .zero, size: image.size)
         return image
     }
@@ -1728,6 +1775,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                 add(L("Открыть в новой вкладке"), #selector(openInNewTab(_:)))
                 add(L("Открыть в новом окне"), #selector(openInNewWindow(_:)))
             }
+            // Out of the archive: extracted on demand
+            menu.addItem(.separator())
+            add(L("Быстрый просмотр"), #selector(quickLook(_:)))
+            add(L("Копировать"), #selector(copy(_:)))
             return
         }
         if clickedIndex < 0 && location == .trash {
@@ -1898,9 +1949,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        // (An archive's items aren't files yet: dragging them out comes with extraction)
-        if isInArchive { return nil }
-        return groups.index(forRow: row).flatMap { items.indices.contains($0) ? items[$0].url as NSURL : nil }
+        groups.index(forRow: row).flatMap { items.indices.contains($0) ? dragWriter(for: items[$0]) : nil }
+    }
+
+    /// What dragging `item` puts on the pasteboard: its file, or — inside an archive — a file
+    /// promise, extracted where it's dropped.
+    private func dragWriter(for item: FileItem) -> NSPasteboardWriting? {
+        isInArchive ? ArchiveBrowser.dragWriter(for: item, window: view.window) : item.url as NSURL
     }
 
     func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,

@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DeviceImport.register()
         CloudProgress.shared.start()
         DockStacks.start()
+        // Files opened from archives by a WinEx that's gone (a crash): removed in the background
+        DispatchQueue.global(qos: .utility).async { ArchiveCache.removeStale() }
         // Logging out / restarting / shutting down (sent before the apps are asked to quit)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sessionEnding = true }
@@ -255,6 +257,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let front = frontExplorerWindow { WindowPlacement.remember(front) }
         // SSH folders are WinEx's alone: they go when it quits (and come back with a click)
         SSHMounter.unmountAll()
+        // What was extracted from archives (opened, Quick Look, copied) goes too
+        FileClipboard.shared.forgetArchiveItems()
+        ArchiveCache.removeSession()
         // Restarting into an update: the new version keeps the desktop, no Finder in between
         guard FinderReplacement.isApplied, !Updater.shared.isRelaunching else { return }
         // The session ending (log out, restart, shut down) with WinEx opening at login: Finder's

@@ -28,5 +28,11 @@ extension English {
         "Не удалось открыть архив: %@": "Couldn’t open the archive: %@",
         "Открыть в другой программе…": "Open in Another App…",
         "Поиск в архиве недоступен": "Search isn’t available in an archive",
+        "Извлечение «%@» из архива": "Extracting “%@” from the archive",
+        "Извлечение из архива…": "Extracting from the archive…",
+        "Копирование из «%@» в ": "Copying from “%@” to ",
+        "Не удалось открыть «%@»": "Couldn’t open “%@”",
+        "Не удалось скопировать из «%@»": "Couldn’t copy from “%@”",
+        "Нужен пароль архива": "The archive’s password is needed",
     ]
 }
