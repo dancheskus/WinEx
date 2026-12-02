@@ -345,13 +345,16 @@ enum ArchiveListing {
 // MARK: - The tree
 
 /// An archive's listing as folders: folders that only appear in paths ("a/b.txt" without "a/")
-/// are added, macOS's "__MACOSX" copies of resource forks are left out.
+/// are added, macOS's "__MACOSX" copies of resource forks are left out, and so are the
+/// "._name" AppleDouble files (a Mac's extended attributes) stored next to "name" by `ditto`
+/// without --sequesterRsrc and by `tar` on a Mac — Finder doesn't show them either.
 struct ArchiveIndex: Sendable {
     private(set) var entries: [String: ArchiveEntry] = [:]
     private var children: [String: [String]] = [:]
 
     init(_ list: [ArchiveEntry]) {
-        for entry in list where !Self.isHidden(entry.path) {
+        let paths = Set(list.map(\.path))
+        for entry in list where !Self.isHidden(entry.path) && !Self.isAppleDouble(entry, among: paths) {
             add(entry)
         }
         for key in children.keys { children[key]?.sort() }
@@ -379,6 +382,15 @@ struct ArchiveIndex: Sendable {
 
     static func isHidden(_ path: String) -> Bool {
         path == "__MACOSX" || path.hasPrefix("__MACOSX/")
+    }
+
+    /// "dir/._name" when "dir/name" is in the archive too: the attributes of that item.
+    static func isAppleDouble(_ entry: ArchiveEntry, among paths: Set<String>) -> Bool {
+        let name = entry.name
+        guard !entry.isFolder, name.hasPrefix("._"), name.count > 2 else { return false }
+        let parent = entry.parent
+        let original = String(name.dropFirst(2))
+        return paths.contains(parent.isEmpty ? original : parent + "/" + original)
     }
 
     /// What's directly in `folder` ("" for the archive's top level), sorted by path.
