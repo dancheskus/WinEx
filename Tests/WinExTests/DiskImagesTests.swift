@@ -140,6 +140,7 @@ private final class MenuActions: NSObject, FileMenuActions {
     func duplicate(_ sender: Any?) {}
     func compress(_ sender: Any?) {}
     func extractArchive(_ sender: Any?) {}
+    func extractArchiveTo(_ sender: Any?) {}
     func makeAlias(_ sender: Any?) {}
     func showOriginal(_ sender: Any?) {}
     func showPackageContents(_ sender: Any?) {}

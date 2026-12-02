@@ -1318,9 +1318,9 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             }
             return
         }
-        // An alias opens what it points to; a ZIP is extracted next to itself, like Finder
+        // An alias opens what it points to; an archive is extracted next to itself, like Finder
         let url = FileCommands.resolved(url)
-        if FileCommands.isZip(url), target == .current {
+        if FileCommands.canExtract(url), target == .current {
             FileCommands.extract(url)
             return
         }

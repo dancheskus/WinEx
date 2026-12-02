@@ -20,6 +20,7 @@ import UniformTypeIdentifiers
     func duplicate(_ sender: Any?)
     func compress(_ sender: Any?)
     func extractArchive(_ sender: Any?)
+    func extractArchiveTo(_ sender: Any?)
     func makeAlias(_ sender: Any?)
     func showOriginal(_ sender: Any?)
     func showPackageContents(_ sender: Any?)
@@ -77,10 +78,11 @@ enum FileContextMenu {
         add(L("Копировать путь"), #selector(FileMenuActions.copyPath(_:)))
         add(L("Дублировать"), #selector(FileMenuActions.duplicate(_:)))
         add(L("Создать псевдоним"), #selector(FileMenuActions.makeAlias(_:)))
-        add(single.map { L("Сжать «%@»", menuName($0.lastPathComponent)) } ?? L("Сжать %@ %@", urls.count, plural(urls.count, L("объект"), L("объекта"), L("объектов"))),
-            #selector(FileMenuActions.compress(_:)))
-        if let single, FileCommands.isZip(single) {
+        // «Сжать в ▸ ZIP · 7z · TAR · TAR.GZ» (Windows 11)
+        menu.addItem(CompressionFormat.menuItem(target: target))
+        if urls.contains(where: FileCommands.canExtract) {
             add(L("Распаковать"), #selector(FileMenuActions.extractArchive(_:)))
+            add(L("Распаковать в…"), #selector(FileMenuActions.extractArchiveTo(_:)))
         }
         menu.addItem(.separator())
         // Finder's row of tag colours (and, for a folder, «Настроить папку…» right under it)

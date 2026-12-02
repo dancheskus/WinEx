@@ -445,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
         let url = FileCommands.resolved(url)
-        if FileCommands.isZip(url) { return FileCommands.extract(url) }
+        if FileCommands.canExtract(url) { return FileCommands.extract(url) }
         if DiskImages.isMountable(url) {
             return DiskImages.mount(url) { [weak self] volume in
                 if let volume { self?.showOrOpenWindow(at: volume) }
