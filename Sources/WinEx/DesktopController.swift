@@ -1671,6 +1671,13 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
     private var selectedURLs: [URL] { selection.sorted().map { items[$0].url } }
 
     private func openSelection() {
+        // Apps launch out of their icons, as in Finder
+        if let window {
+            for i in selection.sorted() where !isVolume(i) && LaunchZoom.launches(items[i].url) {
+                let image = image(for: i)
+                LaunchZoom.play(image, from: window.convertToScreen(convert(Self.aspectFit(image.size, in: iconRect(at: centers[i])), to: nil)))
+            }
+        }
         selectedURLs.forEach { AppDelegate.shared.open($0) }
     }
 

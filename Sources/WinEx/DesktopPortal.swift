@@ -400,6 +400,14 @@ private final class PortalGrid: NSView, NSDraggingSource, FileMenuActions, NSMen
             navigate?(FileCommands.resolved(url))
             return
         }
+        // Apps launch out of their icons, as in Finder
+        if let window {
+            for url in urls where LaunchZoom.launches(url) {
+                guard let i = items.firstIndex(where: { $0.url.path == url.path }) else { continue }
+                let image = image(for: i)
+                LaunchZoom.play(image, from: window.convertToScreen(convert(DesktopView.aspectFit(image.size, in: iconRect(i)), to: nil)))
+            }
+        }
         urls.forEach(AppDelegate.shared.open)
     }
     func quickLook(_ sender: Any?) { QuickLook.toggle(for: self) }

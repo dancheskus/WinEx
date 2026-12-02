@@ -1049,6 +1049,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     @objc func openSelected(_ sender: Any?) {
         let urls = targetURLs
         guard let first = urls.first else { return }
+        // Apps launch out of their icons, as in Finder
+        for url in urls where LaunchZoom.launches(url) {
+            if let image = iconView(for: url)?.image { LaunchZoom.play(image, from: iconFrameOnScreen(for: url)) }
+        }
         delegate?.fileList(self, open: first, in: .current)
         // Additional folders open in background tabs, files in their apps
         for url in urls.dropFirst() {
@@ -1278,7 +1282,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// The panel zooms out of (and back into) the file's icon.
     func previewPanel(_ panel: QLPreviewPanel!, sourceFrameOnScreenFor item: QLPreviewItem!) -> NSRect {
-        guard let iconView = iconView(for: item), let window = iconView.window,
+        guard let url = item?.previewItemURL else { return .zero }
+        return iconFrameOnScreen(for: url)
+    }
+
+    /// Where `url`'s icon is drawn on screen (.zero when it isn't shown).
+    private func iconFrameOnScreen(for url: URL) -> NSRect {
+        guard let iconView = iconView(for: url), let window = iconView.window,
               iconView.visibleRect.width > 0 else { return .zero }
         // Where the picture is actually drawn: previews aren't square, and the image view fits them
         // proportionally — handing over the whole square would stretch the zoom animation.
@@ -1288,13 +1298,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func previewPanel(_ panel: QLPreviewPanel!, transitionImageFor item: QLPreviewItem!,
                       contentRect: UnsafeMutablePointer<NSRect>!) -> Any! {
-        guard let image = iconView(for: item)?.image else { return nil }
+        guard let url = item?.previewItemURL, let image = iconView(for: url)?.image else { return nil }
         contentRect?.pointee = NSRect(origin: .zero, size: image.size)
         return image
     }
 
-    private func iconView(for item: QLPreviewItem?) -> NSImageView? {
-        guard let url = item?.previewItemURL, let index = items.firstIndex(where: { $0.url.path == url.path }) else { return nil }
+    private func iconView(for url: URL) -> NSImageView? {
+        guard let index = items.firstIndex(where: { $0.url.path == url.path }) else { return nil }
         if viewMode == .details {
             return (tableView.view(atColumn: 0, row: groups.row(for: index), makeIfNecessary: false) as? NSTableCellView)?.imageView
         }
