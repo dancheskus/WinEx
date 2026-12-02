@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 /// What to look for: words in the name (all of them), optionally in the contents too, in a folder
 /// (with its subfolders or not) or on the whole Mac. Stored in a tab as an `x-winex-search://` URL.
+/// The text may hold filters (`kind:`, `ext:`, `size:`, `date:`, `created:`, see `SearchSyntax`),
+/// kept in it as typed.
 struct SearchRequest: Equatable {
     var text: String
     /// The folder the search started in (results are shown for it unless `wholeMac`).
@@ -46,7 +48,11 @@ struct SearchRequest: Equatable {
         subfolders = value("sub") != "0"
     }
 
-    var words: [String] { text.split(whereSeparator: \.isWhitespace).map(String.init) }
+    /// The words and filters of the text (dates relative to now).
+    var query: SearchQuery { SearchSyntax.parse(text) }
+
+    /// The words looked for in names (the text without its filters).
+    var words: [String] { query.words }
 
     /// Where Spotlight looks: the folder (with subfolders) or every indexed volume.
     var scope: URL? { wholeMac ? nil : folder }
@@ -54,27 +60,49 @@ struct SearchRequest: Equatable {
     /// Only the folder's own items are wanted, not those of its subfolders.
     var folderOnly: URL? { wholeMac || subfolders ? nil : folder }
 
-    /// Very short words on the whole Mac would match most of the disk.
-    var isTooShort: Bool { text.trimmingCharacters(in: .whitespaces).count < (wholeMac ? 2 : 1) }
+    /// Very short words on the whole Mac would match most of the disk. Filters alone are a search.
+    var isTooShort: Bool {
+        let query = query
+        return query.filters.isEmpty && query.words.joined(separator: " ").count < (wholeMac ? 2 : 1)
+    }
 
-    /// Spotlight: every word in the file name, or (with `contents`) the text inside the file.
-    var predicate: NSPredicate {
-        let names = words.map { word -> NSPredicate in
+    /// Spotlight: every word in the file name, or (with `contents`) the text inside the file —
+    /// and the filters.
+    var predicate: NSPredicate { predicate(query) }
+
+    func predicate(_ query: SearchQuery) -> NSPredicate {
+        let names = query.words.map { word -> NSPredicate in
             let escaped = word.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "*", with: "\\*").replacingOccurrences(of: "?", with: "\\?")
             return NSPredicate(format: "%K LIKE[cd] %@", NSMetadataItemFSNameKey, "*\(escaped)*")
         }
-        // NSMetadataQuery rejects (throws on) AND / OR groups of a single predicate
-        let name = names.count == 1 ? names[0] : NSCompoundPredicate(andPredicateWithSubpredicates: names)
-        guard contents else { return name }
-        let content = NSPredicate(format: "kMDItemTextContent CONTAINS[cd] %@", text)
-        return NSCompoundPredicate(orPredicateWithSubpredicates: [name, content])
+        var parts: [NSPredicate] = []
+        if !names.isEmpty {
+            let name = SearchSyntax.all(names)
+            if contents {
+                let content = NSPredicate(format: "kMDItemTextContent CONTAINS[cd] %@", query.words.joined(separator: " "))
+                parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: [name, content]))
+            } else {
+                parts.append(name)
+            }
+        }
+        if let filters = query.filters.predicate { parts.append(filters) }
+        // Neither (an empty text): nothing — the caller doesn't search (`isTooShort`)
+        return parts.isEmpty ? NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, "") : SearchSyntax.all(parts)
     }
 
-    /// The same name test for folders Spotlight doesn't index.
-    func nameMatches(_ name: String) -> Bool {
-        let words = words
-        return !words.isEmpty && words.allSatisfy { name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    /// The same name test for folders Spotlight doesn't index (filters aside).
+    func nameMatches(_ name: String) -> Bool { !words.isEmpty && Self.nameMatches(name, words: words) }
+
+    private static func nameMatches(_ name: String, words: [String]) -> Bool {
+        words.allSatisfy { name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    /// The whole test for a file found by walking a folder Spotlight doesn't index: the name's
+    /// words and the filters (`query` parsed once for the whole walk).
+    static func matches(_ url: URL, query: SearchQuery) -> Bool {
+        guard !query.words.isEmpty || !query.filters.isEmpty else { return false }
+        return nameMatches(url.lastPathComponent, words: query.words) && query.filters.matches(url)
     }
 }
 
@@ -107,7 +135,7 @@ final class FileSearch {
     private let query = NSMetadataQuery()
     private let observers = Observers()
     private let walkScope: URL?
-    private let nameMatch: ((String) -> Bool)?
+    private let nameMatch: (@Sendable (URL) -> Bool)?
     private var spotlight: [URL] = []
     private var walked: [URL] = []
     private var walk: CancelFlag?
@@ -122,9 +150,10 @@ final class FileSearch {
     /// Shown along with what Spotlight finds.
     private let extra: [URL]
 
-    /// `nameMatch` enables the fallback walk of `scope` (name searches only). `newestFirst`: the
+    /// `nameMatch` enables the fallback walk of `scope` (name and filter searches only; it's
+    /// given each item found). `newestFirst`: the
     /// attribute (a date) to keep the latest matches by when there are too many.
-    init(predicate: NSPredicate, scope: URL?, nameMatch: ((String) -> Bool)? = nil,
+    init(predicate: NSPredicate, scope: URL?, nameMatch: (@Sendable (URL) -> Bool)? = nil,
          newestFirst: String? = nil, topLevelOnly: Bool = false, extra: [URL] = [],
          folderOnly: URL? = nil, skipsSpotlight: Bool = false) {
         query.predicate = predicate
@@ -142,7 +171,9 @@ final class FileSearch {
     }
 
     convenience init(_ request: SearchRequest) {
-        self.init(predicate: request.predicate, scope: request.scope, nameMatch: request.scope == nil ? nil : request.nameMatches,
+        let query = request.query
+        let match: @Sendable (URL) -> Bool = { url in SearchRequest.matches(url, query: query) }
+        self.init(predicate: request.predicate(query), scope: request.scope, nameMatch: request.scope == nil ? nil : match,
                   folderOnly: request.folderOnly, skipsSpotlight: request.folderOnly != nil && !request.contents)
     }
 
@@ -243,7 +274,7 @@ final class FileSearch {
             var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
             if !showHidden { options.insert(.skipsHiddenFiles) }
             if oneLevel { options.insert(.skipsSubdirectoryDescendants) }
-            let enumerator = FileManager.default.enumerator(at: scope, includingPropertiesForKeys: [], options: options,
+            let enumerator = FileManager.default.enumerator(at: scope, includingPropertiesForKeys: SearchSyntax.Filters.resourceKeys, options: options,
                                                             errorHandler: { _, _ in true })
             var found: [URL] = []
             var looked = 0
@@ -265,7 +296,7 @@ final class FileSearch {
             while let url = enumerator?.nextObject() as? URL {
                 if flag.isCancelled { return }
                 looked += 1
-                if nameMatch(url.lastPathComponent) {
+                if nameMatch(url) {
                     found.append(url)
                     if found.count >= limit { break }
                 }
