@@ -1,8 +1,9 @@
 import Foundation
 
 /// WinEx's languages. The Russian text in the code is the key; other languages are looked up in
-/// a dictionary (English.swift). Settings ▸ Основные ▸ Язык: the system's language (Russian if
-/// it's Russian, English otherwise) or a fixed one — applied at the next launch.
+/// a dictionary (English.swift and its part files English+….swift). Settings ▸ Основные ▸ Язык:
+/// the system's language (Russian if it's Russian, English otherwise) or a fixed one — applied at
+/// the next launch.
 enum Localization {
     enum Language: String, CaseIterable {
         case system, ru, en
@@ -68,9 +69,19 @@ enum Localization {
     }
 }
 
+extension English {
+    /// The main dictionary and its part files (English+Archives.swift, …) as one.
+    static let all: [String: String] = merged([strings, archives, filters, diskImages])
+
+    /// The dictionaries as one; a key in two of them keeps its first text (the script reports it).
+    static func merged(_ parts: [[String: String]]) -> [String: String] {
+        parts.reduce(into: [:]) { result, part in result.merge(part) { first, _ in first } }
+    }
+}
+
 /// The text for the app's language.
 func L(_ key: String) -> String {
-    Localization.isEnglish ? (English.strings[key] ?? key) : key
+    Localization.isEnglish ? (English.all[key] ?? key) : key
 }
 
 /// A text with values: each "%@" of the key takes the next value, in order.
