@@ -31,5 +31,13 @@ extension English {
         "на этой неделе": "this week",
         "в этом месяце": "this month",
         "в этом году": "this year",
+        // Column filters in the Details view's header (ColumnFilterHeader, FileListViewController)
+        "Фильтр": "Filter",
+        "Фильтр: %@": "Filter: %@",
+        "Нет значений": "No values",
+        "Сбросить фильтр": "Clear filter",
+        "Сбросить все фильтры": "Clear all filters",
+        "Нет элементов, соответствующих фильтру": "No items match the filter",
+        "Показать все элементы папки": "Show all items in the folder",
     ]
 }
