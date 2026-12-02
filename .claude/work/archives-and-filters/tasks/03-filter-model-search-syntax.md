@@ -1,5 +1,5 @@
 # 03: Filter model + search syntax + search filtering
-**Status:** review
+**Status:** done
 **Blocked by:** 01
 **Owns files:** Sources/WinEx/FileFilters.swift (new), Sources/WinEx/SearchSyntax.swift (new), Sources/WinEx/FileSearch.swift, Sources/WinEx/FileGrouping.swift, Tests/WinExTests/FileFiltersTests.swift (new), Tests/WinExTests/SearchSyntaxTests.swift (new), Sources/WinEx/Localization/English+Filters.swift
 ## What to build
