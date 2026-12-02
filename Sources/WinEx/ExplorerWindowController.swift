@@ -1316,6 +1316,14 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             FileCommands.extract(url)
             return
         }
+        // An ISO (CDR, IMG) is mounted and its volume shown, like a folder; a DMG stays the system's
+        if DiskImages.isMountable(url) {
+            DiskImages.mount(url) { [weak self] volume in
+                guard let self, let volume else { return }
+                self.fileList(list, open: volume, in: target)
+            }
+            return
+        }
         guard Location(url).isBrowsable else {
             NSWorkspace.shared.open(url)
             return

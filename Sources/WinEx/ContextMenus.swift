@@ -55,6 +55,10 @@ enum FileContextMenu {
         } else if let single, let app = NSWorkspace.shared.urlForApplication(toOpen: single) {
             menu.items.last?.image = NSWorkspace.shared.icon(forFile: app.path)
         }
+        // An ISO, CDR or IMG: mounted by opening it (in a window its volume opens in the same tab)
+        if let single, DiskImages.isMountable(single) {
+            menu.addItem(DiskImages.MountMenuTarget.item(opening: target))
+        }
         if let single, FileCommands.isPackage(single) {
             add(L("Показать содержимое пакета"), #selector(FileMenuActions.showPackageContents(_:)))
         }
