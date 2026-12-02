@@ -43,7 +43,7 @@ Part B — filters:
    «Двойной щелчок по архиву: открыть как папку / распаковать». «Распаковать» stays in the menus.
 2. Opened archives are read-only. Drop into an archive, delete, rename, new folder, cut, paste are
    unavailable (disabled or explained: «Архив открыт только для чтения — распакуйте его, чтобы изменить»).
-3. Tools: bundled `7zz` (7-Zip, LGPL + unRAR licence; built from official source by a script like
+3. Tools (single .gz/.bz2/.xz also via 7zz — bsdtar cannot read raw compressed files): bundled `7zz` (7-Zip, LGPL + unRAR licence; built from official source by a script like
    rclone's) for 7z, RAR and encrypted ZIP; system `bsdtar` for tar.* and single .gz/.bz2/.xz; `ditto`
    for plain ZIP extraction and ZIP compression (keeps Mac attributes), as today.
 4. Passwords are asked when an encrypted archive is opened or extracted; kept in memory only, until the

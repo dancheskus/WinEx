@@ -35,10 +35,10 @@ Wave 6:            10 Scenarios, README, final check (← all)
 | # | Title | Blocked by | Status | Branch / worker | Attempts |
 |---|-------|-----------|--------|-----------------|----------|
 | 01 | Translations split into part files | — | done | worktree-agent-ae697e69804232efb @ a1212a5 | 1 |
-| 02 | Archive engine (7zz, bsdtar, formats, listing, extract, passwords) | 01 | in_progress | worker-02 (worktree) | 1 |
+| 02 | Archive engine (7zz, bsdtar, formats, listing, extract, passwords) | 01 | done | worktree-agent-a0f9b73502ec100c1 @ 67bdec7 | 1 |
 | 03 | Filter model + search syntax + search filtering | 01 | done | worktree-agent-ac82037bc6ddeabbb @ ef31fda | 1 |
 | 04 | ISO/CDR/IMG mounting | 01 | done | worktree-agent-af1ce2e5aaa3eb334 @ 8c58be2 | 2 |
-| 05 | Compress to / extract all formats | 02, 04 | todo | | 0 |
+| 05 | Compress to / extract all formats | 02, 04 | in_progress | worker-05 (worktree) | 1 |
 | 06 | Column header filters in Details view | 03 | in_progress | worker-06 (worktree) | 1 |
 | 07 | Archive as folder: browsing, read-only, password, setting | 04, 05, 06 | todo | | 0 |
 | 08 | Out of the archive: copy, drag, open, Quick Look, desktop | 07 | todo | | 0 |
@@ -54,3 +54,5 @@ Wave 6:            10 Scenarios, README, final check (← all)
 - 04 attempt 2 (8c58be2) verified and merged; merged result: build OK, 148 tests, translations 1134/0/0.
 - 03 verified (diff reviewed, API documented in its Worker notes) and merged; merged: 174 tests, translations 1161/0/0.
 - Wave 3: dispatched 06 (05 waits for 02).
+- 02 verified (diff/API reviewed; deviation: single .gz/.bz2/.xz via 7zz — bsdtar can't read raw compressed files) and merged; merged: 198 tests, translations 1168/0/0.
+- Wave 3: dispatched 05.

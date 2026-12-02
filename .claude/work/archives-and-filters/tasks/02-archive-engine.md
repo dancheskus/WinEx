@@ -1,5 +1,5 @@
 # 02: Archive engine
-**Status:** review
+**Status:** done
 **Blocked by:** 01
 **Owns files:** scripts/build-7zz.sh (new), Resources/7zz/ (new: binary + licence), build.sh, Sources/WinEx/Archives.swift (new; more new Archive*.swift files allowed), Tests/WinExTests/ArchiveTests.swift (new), Sources/WinEx/Localization/English+Archives.swift
 ## What to build
