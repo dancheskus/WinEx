@@ -1,5 +1,5 @@
 # 04: ISO/CDR/IMG mounting
-**Status:** review
+**Status:** done
 **Blocked by:** 01
 **Owns files:** Sources/WinEx/DiskImages.swift (new), Sources/WinEx/ExplorerWindowController.swift (opening path only), Sources/WinEx/AppDelegate.swift (open path only), Sources/WinEx/ContextMenus.swift («Подключить» item only), Tests/WinExTests/DiskImagesTests.swift (new), Sources/WinEx/Localization/English+DiskImages.swift
 ## What to build

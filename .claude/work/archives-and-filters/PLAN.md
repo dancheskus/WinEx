@@ -37,7 +37,7 @@ Wave 6:            10 Scenarios, README, final check (← all)
 | 01 | Translations split into part files | — | done | worktree-agent-ae697e69804232efb @ a1212a5 | 1 |
 | 02 | Archive engine (7zz, bsdtar, formats, listing, extract, passwords) | 01 | in_progress | worker-02 (worktree) | 1 |
 | 03 | Filter model + search syntax + search filtering | 01 | in_progress | worker-03 (worktree) | 1 |
-| 04 | ISO/CDR/IMG mounting | 01 | in_progress | worker-04 (worktree) | 1 |
+| 04 | ISO/CDR/IMG mounting | 01 | done | worktree-agent-af1ce2e5aaa3eb334 @ 8c58be2 | 2 |
 | 05 | Compress to / extract all formats | 02, 04 | todo | | 0 |
 | 06 | Column header filters in Details view | 03 | todo | | 0 |
 | 07 | Archive as folder: browsing, read-only, password, setting | 04, 05, 06 | todo | | 0 |
@@ -50,3 +50,5 @@ Wave 6:            10 Scenarios, README, final check (← all)
 - Wave 1: dispatched 01.
 - 01 verified (diff reviewed, build/142 tests/translations clean), merged ff into feature branch. Note for workers: one key per line in English part files.
 - Wave 2: dispatched 02, 03, 04.
+- 04 attempt 1 (fdfcd06): logic OK; sent back: menu key «Подключить» collides with SSH «Connect» → «Подключить образ»; real-mount tests must be opt-in (WINEX_MOUNT_TESTS=1).
+- 04 attempt 2 (8c58be2) verified and merged; merged result: build OK, 148 tests, translations 1134/0/0.
