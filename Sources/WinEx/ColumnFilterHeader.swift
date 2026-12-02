@@ -29,34 +29,95 @@ extension FileFilters {
     static func survive(from old: Location?, to new: Location) -> Bool { old == new }
 }
 
-/// The menu of one column's filter: its values with checkmarks, then «Сбросить фильтр» once
-/// something in it is checked.
+/// The menu of one column's filter, as Explorer's dropdown: its values as checkboxes that stay
+/// open while several are checked (the list follows each click), then «Сбросить фильтр»
+/// (enabled once something is checked; it closes the menu).
 enum ColumnFilterMenu {
     static func make(for column: FileColumn, filters: FileFilters, items: [FileItem], now: Date = Date(),
                      toggle: @escaping (FileFilters.Value) -> Void, reset: @escaping () -> Void) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        func add(_ title: String, _ action: @escaping () -> Void) -> NSMenuItem {
-            let item = menu.addItem(withTitle: title, action: #selector(MenuAction.run), keyEquivalent: "")
-            let handler = MenuAction(action)
-            item.target = handler
-            item.representedObject = handler
-            return item
-        }
         let entries = filters.menuEntries(for: column, of: items, now: now)
         if entries.isEmpty {
             let none = menu.addItem(withTitle: L("Нет значений"), action: nil, keyEquivalent: "")
             none.isEnabled = false
+            return menu
         }
+        let resetItem = NSMenuItem(title: L("Сбросить фильтр"), action: #selector(MenuAction.run), keyEquivalent: "")
+        let resetHandler = MenuAction(reset)
+        resetItem.target = resetHandler
+        resetItem.representedObject = resetHandler
+        var checked = Set(entries.filter(\.checked).map(\.value))
+        resetItem.isEnabled = !checked.isEmpty
+
+        var views: [FilterCheckboxView] = []
         for entry in entries {
-            let item = add(entry.value.title) { toggle(entry.value) }
-            item.state = entry.checked ? .on : .off
+            let view = FilterCheckboxView(title: entry.value.title, checked: entry.checked)
+            view.onToggle = { isOn in
+                if isOn { checked.insert(entry.value) } else { checked.remove(entry.value) }
+                resetItem.isEnabled = !checked.isEmpty
+                toggle(entry.value)
+            }
+            let item = NSMenuItem(title: entry.value.title, action: #selector(FilterCheckboxView.flip), keyEquivalent: "")
+            // (Return on the highlighted line checks it too)
+            item.target = view
+            item.view = view
+            menu.addItem(item)
+            views.append(view)
         }
-        if !filters.values(in: column).isEmpty {
-            menu.addItem(.separator())
-            _ = add(L("Сбросить фильтр")) { reset() }
-        }
+        // One width for every line: the widest title's
+        let width = views.map(\.fittingWidth).max() ?? 0
+        views.forEach { $0.setFrameSize(NSSize(width: width, height: $0.frame.height)) }
+        menu.addItem(.separator())
+        menu.addItem(resetItem)
         return menu
+    }
+}
+
+/// A line of a filter menu: a checkbox across the whole line, highlighted under the mouse like
+/// a menu item; clicking it doesn't close the menu.
+final class FilterCheckboxView: NSView {
+    let checkbox: NSButton
+    var onToggle: ((Bool) -> Void)?
+    private var hovered = false {
+        didSet { if hovered != oldValue { needsDisplay = true } }
+    }
+
+    init(title: String, checked: Bool) {
+        checkbox = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+        super.init(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        checkbox.state = checked ? .on : .off
+        checkbox.font = .menuFont(ofSize: 0)
+        checkbox.target = self
+        checkbox.action = #selector(changed)
+        checkbox.frame = NSRect(x: 14, y: 2, width: bounds.width - 28, height: 20)
+        checkbox.autoresizingMask = [.width]
+        addSubview(checkbox)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Wide enough for the checkbox and its title.
+    var fittingWidth: CGFloat { max(160, ceil(checkbox.fittingSize.width) + 28 + 16) }
+
+    var isChecked: Bool { checkbox.state == .on }
+
+    @objc private func changed() { onToggle?(isChecked) }
+
+    /// Checks or unchecks it (the menu item's action: Return on the highlighted line).
+    @objc func flip() {
+        checkbox.state = isChecked ? .off : .on
+        changed()
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard hovered || enclosingMenuItem?.isHighlighted == true else { return }
+        NSColor.labelColor.withAlphaComponent(0.08).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 1), xRadius: 4, yRadius: 4).fill()
     }
 }
 

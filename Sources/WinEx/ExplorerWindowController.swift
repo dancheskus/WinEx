@@ -664,7 +664,8 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
         searchField.placeholderString = Settings.searchWholeMac ? L("Поиск на Mac") : L("Поиск: %@", searchFolder.displayName)
         updateSearchFold()
-        fileList.load(tab.url, select: tab.pendingSelection)
+        // (With the tab's own column filters: switching tabs keeps each one's)
+        fileList.load(tab.url, select: tab.pendingSelection, filters: tab.columnFilters)
         tab.pendingSelection = []
         updateCommandBarShown()
         updateViewModeControls()
@@ -1367,6 +1368,11 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         filterStatus.show(list.filters.summary)
         updateCommandBar()
         updatePreviewPane()
+    }
+
+    func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters) {
+        guard list.location == selectedTab.location else { return }
+        selectedTab.columnFilters = filters
     }
 
     func fileList(_ list: FileListViewController, didChangeViewMode mode: ViewMode) {

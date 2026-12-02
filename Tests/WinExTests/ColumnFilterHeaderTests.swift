@@ -54,17 +54,32 @@ struct ColumnFilterHeaderTests {
         var resets = 0
         let menu = ColumnFilterMenu.make(for: .type, filters: filters, items: [photo, movie],
                                          toggle: { toggled.append($0) }, reset: { resets += 1 })
-        let values = menu.items.filter { !$0.isSeparatorItem }
-        #expect(values.map(\.title) == ["Изображения", "Фильмы", "Сбросить фильтр"])
-        #expect(values.map(\.state) == [.on, .off, .off])
-        (values[1].representedObject as? MenuAction)?.run()
-        (values[2].representedObject as? MenuAction)?.run()
-        #expect(toggled == [FileGrouping.Group(rank: 0, title: "Фильмы")])
+        let lines = menu.items.filter { !$0.isSeparatorItem }
+        #expect(lines.map(\.title) == ["Изображения", "Фильмы", "Сбросить фильтр"])
+        let boxes = lines.compactMap { $0.view as? FilterCheckboxView }
+        #expect(boxes.map(\.isChecked) == [true, false])
+        let resetItem = try #require(lines.last)
+        #expect(resetItem.isEnabled)
+
+        // Clicking checkboxes: each toggles at once, the menu (its views) stays as it is
+        boxes[1].checkbox.performClick(nil)
+        boxes[0].checkbox.performClick(nil)
+        #expect(toggled == [FileGrouping.Group(rank: 0, title: "Фильмы"), images])
+        #expect(boxes.map(\.isChecked) == [false, true])
+        #expect(resetItem.isEnabled)
+        boxes[1].flip()  // Return on the highlighted line
+        #expect(toggled.count == 3 && !boxes[1].isChecked)
+        #expect(!resetItem.isEnabled)  // nothing checked any more
+        // Every line is as wide as the widest
+        #expect(Set(boxes.map(\.frame.width)).count == 1)
+
+        (resetItem.representedObject as? MenuAction)?.run()
         #expect(resets == 1)
 
-        // Not filtered: no «Сбросить фильтр»
+        // Not filtered: «Сбросить фильтр» is there but disabled
         let plain = ColumnFilterMenu.make(for: .type, filters: FileFilters(), items: [photo], toggle: { _ in }, reset: {})
-        #expect(plain.items.map(\.title) == ["Изображения"])
+        #expect(plain.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Изображения", "Сбросить фильтр"])
+        #expect(plain.items.last?.isEnabled == false)
         // Nothing to list
         let empty = ColumnFilterMenu.make(for: .tags, filters: FileFilters(), items: [], toggle: { _ in }, reset: {})
         #expect(empty.items.map(\.title) == ["Нет значений"])
@@ -77,6 +92,51 @@ struct ColumnFilterHeaderTests {
         #expect(!FileFilters.survive(from: folder, to: Location(URL(fileURLWithPath: "/tmp/b"))))
         #expect(!FileFilters.survive(from: nil, to: folder))
         #expect(!FileFilters.survive(from: folder, to: .trash))
+    }
+
+    @Test func aTabKeepsItsFiltersUntilItGoesElsewhere() {
+        let folder = tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sub = folder.appendingPathComponent("sub")
+        try? FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let tab = ExplorerTab(url: folder)
+        var filters = FileFilters()
+        filters.toggle(FileGrouping.Group(rank: 0, title: "Папки"), in: .type)
+        tab.columnFilters = filters  // the list reported a change
+
+        // Another tab shown and this one again: the same place, the same filters
+        tab.navigate(to: folder)
+        tab.replace(with: folder)
+        #expect(tab.columnFilters == filters)
+
+        // Into a subfolder and Back: unfiltered
+        tab.navigate(to: sub)
+        #expect(tab.columnFilters.isEmpty)
+        tab.columnFilters = filters
+        tab.goBack()
+        #expect(tab.columnFilters.isEmpty)
+        tab.columnFilters = filters
+        tab.goForward()
+        #expect(tab.columnFilters.isEmpty)
+    }
+
+    @Test func aListShownWithATabsFiltersAppliesThem() throws {
+        let sample = Sample()
+        defer { sample.remove() }
+        _ = try sample.file("a.txt", size: 10)
+        let list = FileListViewController()
+        _ = list.view
+        var filters = FileFilters()
+        filters.toggle(FileGrouping.Group(rank: 0, title: "Папки"), in: .type)
+        list.load(sample.dir, select: [], filters: filters)
+        #expect(list.filters == filters)
+        // The same place loaded again (no tab filters given): kept
+        list.load(sample.dir, select: [])
+        #expect(list.filters == filters)
+        // Another place: none
+        list.load(sample.dir.deletingLastPathComponent(), select: [])
+        #expect(list.filters.isEmpty)
+        list.stopWatching()
     }
 
     @Test func chevronSitsAtTheCellsRightInsideItsReservedRoom() {

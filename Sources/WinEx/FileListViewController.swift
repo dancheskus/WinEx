@@ -11,6 +11,12 @@ protocol FileListDelegate: AnyObject {
     func fileListGoUp(_ list: FileListViewController)
     func fileList(_ list: FileListViewController, didUpdateStatus status: String)
     func fileList(_ list: FileListViewController, didChangeViewMode mode: ViewMode)
+    /// The column filters were changed by the user (the tab keeps them for when it's shown again).
+    func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters)
+}
+
+extension FileListDelegate {
+    func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters) {}
 }
 
 /// Contents of the current folder. Shows the same items either as a table ("Details")
@@ -423,7 +429,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     // MARK: - Loading
 
-    func load(_ url: URL, select: [URL]) {
+    /// Shows `url`. `filters`: the column filters to show it with (a tab's own, shown again);
+    /// nil: kept if it's the place already shown, none otherwise.
+    func load(_ url: URL, select: [URL], filters: FileFilters? = nil) {
         stopSearch()
         searchNote = nil
         showDrives(false)
@@ -434,7 +442,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let previous = self.location
         self.location = location
         // Another place: unfiltered (the same one loaded again keeps its filters)
-        if !FileFilters.survive(from: previous, to: location) { filters.reset() }
+        if let filters {
+            self.filters = filters
+        } else if !FileFilters.survive(from: previous, to: location) {
+            self.filters.reset()
+        }
         switch location {
         case .network:
             // "Сеть": servers found by Bonjour; double-click mounts one
@@ -1853,6 +1865,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         guard changed != filters else { return }
         filters = changed
         refilter(keepSelection: true)
+        delegate?.fileList(self, didChangeFilters: filters)
     }
 
     /// «Сбросить»: every column unfiltered (the status bar, the empty list, the header's menu).
