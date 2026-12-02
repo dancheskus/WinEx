@@ -1,5 +1,5 @@
 # 05: Compress to / extract all formats
-**Status:** review
+**Status:** done
 **Blocked by:** 02, 04
 **Owns files:** Sources/WinEx/FileCommands.swift, Sources/WinEx/ContextMenus.swift, Sources/WinEx/MainMenu.swift, Sources/WinEx/MenuStyle.swift, Sources/WinEx/DesktopController.swift, Sources/WinEx/DesktopPortal.swift, Sources/WinEx/CommandBarConfig.swift, Sources/WinEx/CommandBar.swift, Sources/WinEx/FileListViewController.swift (only the compress/extract action methods + their validation), Tests/WinExTests/ (new test file), Sources/WinEx/Localization/English+Archives.swift
 ## What to build
