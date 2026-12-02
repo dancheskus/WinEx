@@ -458,7 +458,11 @@ extension Scenarios {
                 s.select("src")
                 let item = NSMenuItem()
                 item.representedObject = format.rawValue
-                if !NSApp.sendAction(#selector(FileListViewController.compress(_:)), to: nil, from: item) { s.note("  (nobody compressed)") }
+                // (To the scenario's window when WinEx isn't frontmost: no key window then)
+                if !NSApp.sendAction(#selector(FileListViewController.compress(_:)), to: nil, from: item),
+                   s.window?.window?.firstResponder?.tryToPerform(#selector(FileListViewController.compress(_:)), with: item) != true {
+                    s.note("  (nobody compressed)")
+                }
             }
             flow.wait("", until: { FileManager.default.fileExists(atPath: archive.path) && s.window?.window?.attachedSheet == nil })
         }

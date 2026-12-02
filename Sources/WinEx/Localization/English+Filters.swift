@@ -45,7 +45,6 @@ extension English {
         "На этой неделе": "This Week",
         "В этом месяце": "This Month",
         "В этом году": "This Year",
-        "Тексты": "Text Files",
         // Inside an archive (ContextualCommand)
         "Распаковать всё": "Extract All",
     ]

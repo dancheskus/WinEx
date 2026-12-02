@@ -276,7 +276,7 @@ enum ContextualCommand: String, CaseIterable {
         case .archive: L("Архивы")
         case .application: L("Программы")
         case .pdf: L("PDF-документы")
-        case .text: L("Тексты")
+        case .text: L("Текст")
         case .presentation: L("Презентации")
         case .spreadsheet: L("Таблицы")
         case .diskImage: L("Образы дисков")
