@@ -1,0 +1,49 @@
+# Plan: Archives as folders, disk images, column and search filters
+Spec: ./SPEC.md
+Base branch: feature/archives-and-filters (from main @ 6ae8103; nothing merged into main)
+
+## Verification commands
+```sh
+swift build
+swift test
+python3 scripts/check-translations.py
+./build.sh            # release build, incl. bundling/signing 7zz (from task 02 on)
+scripts/run-scenario.sh <name>   # debug scenarios (task 10 adds the new ones)
+```
+
+## Baseline (failures that existed before we started)
+None. On main @ 6ae8103: `swift build` clean (only Swift 6 concurrency warnings), `swift test` 139 tests in 36 suites pass,
+`check-translations.py` → 1131 texts, 0 missing, 0 unused.
+
+## Conventions for every task
+- UI texts are Russian in `L("…")`; English goes to the task's part file, never to `English.swift`:
+  archives → `Localization/English+Archives.swift`, filters/search → `English+Filters.swift`, ISO → `English+DiskImages.swift`.
+- Tests: Swift Testing in `Tests/WinExTests/` (new files per task). Don't touch `Sources/WinEx/Debug/` (task 10 owns scenarios).
+- Never kill or drive the user's running WinEx; no force unwraps.
+
+## Waves
+```
+Wave 1:            01 Translations split (prefactor)
+Wave 2 (parallel): 02 Archive engine · 03 Filter model + search syntax · 04 ISO mounting
+Wave 3 (parallel): 05 Compress/extract all formats (← 02, 04) · 06 Column header filters (← 03)
+Wave 4:            07 Archive as folder: browsing, password, setting (← 04, 05, 06)
+Wave 5 (parallel): 08 Out of the archive: copy, drag, open, Quick Look, desktop (← 07) · 09 Search filter buttons + «Распаковать всё» (← 03, 07)
+Wave 6:            10 Scenarios, README, final check (← all)
+```
+
+## Tasks
+| # | Title | Blocked by | Status | Branch / worker | Attempts |
+|---|-------|-----------|--------|-----------------|----------|
+| 01 | Translations split into part files | — | todo | | 0 |
+| 02 | Archive engine (7zz, bsdtar, formats, listing, extract, passwords) | 01 | todo | | 0 |
+| 03 | Filter model + search syntax + search filtering | 01 | todo | | 0 |
+| 04 | ISO/CDR/IMG mounting | 01 | todo | | 0 |
+| 05 | Compress to / extract all formats | 02, 04 | todo | | 0 |
+| 06 | Column header filters in Details view | 03 | todo | | 0 |
+| 07 | Archive as folder: browsing, read-only, password, setting | 04, 05, 06 | todo | | 0 |
+| 08 | Out of the archive: copy, drag, open, Quick Look, desktop | 07 | todo | | 0 |
+| 09 | Search filter buttons + «Распаковать всё» | 03, 07 | todo | | 0 |
+| 10 | Scenarios, README, final check | 01–09 | todo | | 0 |
+
+## Log
+- Plan written; baseline recorded.
