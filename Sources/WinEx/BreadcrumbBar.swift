@@ -13,6 +13,8 @@ final class BreadcrumbBar: NSView {
         var url: URL
         /// Folder whose subfolders "›" after this step lists (nil: nothing to list).
         var folder: URL?
+        /// A folder of an opened archive: "›" lists its folders (from the archive's listing).
+        var archive: ArchivePlace? = nil
     }
 
     var onNavigate: ((URL) -> Void)?
@@ -67,6 +69,16 @@ final class BreadcrumbBar: NSView {
             return (symbol("magnifyingglass"), location.url, [Crumb(title: L("Результаты поиска «%@»", request.text), url: location.url, folder: nil)])
         case .folder(let url):
             return folderPath(url)
+        case .archive(let archive, let path):
+            // «… › Загрузки › file.zip › folder»: the archive's folder, then the archive as a folder
+            var (icon, root, crumbs) = folderPath(archive.deletingLastPathComponent())
+            var place = ArchivePlace(archive: archive)
+            crumbs.append(Crumb(title: place.name, url: place.url, folder: nil, archive: place))
+            for part in path.split(separator: "/").map(String.init) {
+                place = place.child(part)
+                crumbs.append(Crumb(title: part, url: place.url, folder: nil, archive: place))
+            }
+            return (icon, root, crumbs)
         }
     }
 
@@ -170,7 +182,7 @@ final class BreadcrumbBar: NSView {
             place(CrumbButton(text: "…", font: font, tip: L("Предыдущие папки")) { [weak self] button in
                 self?.popUp(self?.menu(for: hidden.reversed()), under: button)
             }, width: ellipsisWidth)
-            place(chevron(listing: crumbs[folded - 1].folder), width: chevronWidth)
+            place(chevron(after: crumbs[folded - 1], current: crumbs[safe: folded]?.url), width: chevronWidth)
         }
         for (n, crumb) in crumbs.enumerated().dropFirst(folded) {
             let isLast = n == crumbs.count - 1
@@ -179,7 +191,7 @@ final class BreadcrumbBar: NSView {
                 self?.onNavigate?(crumb.url)
             }
             place(button, width: max(40, min(textWidth(crumb.title), available)))
-            if crumb.folder != nil { place(chevron(listing: crumb.folder, current: crumbs[safe: n + 1]?.url), width: chevronWidth) }
+            if crumb.folder != nil || crumb.archive != nil { place(chevron(after: crumb, current: crumbs[safe: n + 1]?.url), width: chevronWidth) }
         }
     }
 
@@ -187,6 +199,30 @@ final class BreadcrumbBar: NSView {
 
     private func chevron(listing folder: URL?, current: URL? = nil) -> CrumbButton {
         chevron { _ in folder.map { Self.subfolderMenu(of: $0, current: current) } ?? NSMenu() }
+    }
+
+    /// The "›" after a step: its subfolders (on disk, or in the archive).
+    private func chevron(after crumb: Crumb, current: URL?) -> CrumbButton {
+        guard let place = crumb.archive else { return chevron(listing: crumb.folder, current: current) }
+        return chevron { _ in Self.archiveFolderMenu(of: place, current: current) }
+    }
+
+    /// The folders of a folder of an opened archive (as far as its listing is read), the current one ticked.
+    private static func archiveFolderMenu(of place: ArchivePlace, current: URL?) -> NSMenu {
+        let menu = NSMenu()
+        let folders = ArchiveBrowser.existing(for: place.archive)?.index?.items(in: place.path).filter(\.isFolder) ?? []
+        let currentPath = current.flatMap(ArchivePlace.init(url:))?.path
+        for folder in folders.prefix(300) {
+            let item = NSMenuItem(title: folder.name, action: nil, keyEquivalent: "")
+            item.representedObject = place.child(folder.name).url
+            let icon = NSWorkspace.shared.icon(for: .folder)
+            icon.size = NSSize(width: 16, height: 16)
+            item.image = icon
+            if folder.path == currentPath { item.state = .on }
+            menu.addItem(item)
+        }
+        if folders.isEmpty { menu.addItem(withTitle: L("Нет вложенных папок"), action: nil, keyEquivalent: "").isEnabled = false }
+        return menu
     }
 
     private func chevron(_ makeMenu: @escaping (URL?) -> NSMenu) -> CrumbButton {

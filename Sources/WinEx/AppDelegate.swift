@@ -364,11 +364,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func showOrOpenWindow(at folder: URL, select: [URL] = []) {
         func key(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
         let wanted = key(folder)
+        // (A place in an archive: a tab showing that place)
+        let wantedPlace = ArchivePlace(url: folder)
         // The frontmost window showing it first
         let ordered = NSApp.orderedWindows.compactMap { window in windowControllers.first { $0.window === window } }
         let candidates = ordered + windowControllers.filter { controller in !ordered.contains { $0 === controller } }
         for controller in candidates {
-            guard let index = controller.tabs.firstIndex(where: { Location($0.url).directory.map(key) == wanted }) else { continue }
+            guard let index = controller.tabs.firstIndex(where: {
+                if let wantedPlace { return ArchivePlace(url: $0.url) == wantedPlace }
+                return Location($0.url).directory.map(key) == wanted
+            }) else { continue }
             controller.showTab(at: index, selecting: select)
             // Hidden (⌘H) or minimized: shown again
             if NSApp.isHidden { NSApp.unhide(nil) }
@@ -444,7 +449,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let mounted { self?.showOrOpenWindow(at: mounted) }
             }
         }
+        // A place inside an archive (a window's tab): shown in a window
+        if ArchivePlace(url: url) != nil { return showOrOpenWindow(at: url) }
         let url = FileCommands.resolved(url)
+        // An archive: as a folder, in a WinEx window (or extracted, as Settings ▸ Основные say)
+        if ArchiveBrowser.opensAsFolder(url) { return showOrOpenWindow(at: ArchivePlace(archive: url).url) }
         if FileCommands.canExtract(url) { return FileCommands.extract(url) }
         if DiskImages.isMountable(url) {
             return DiskImages.mount(url) { [weak self] volume in

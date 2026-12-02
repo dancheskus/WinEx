@@ -13,10 +13,13 @@ protocol FileListDelegate: AnyObject {
     func fileList(_ list: FileListViewController, didChangeViewMode mode: ViewMode)
     /// The column filters were changed by the user (the tab keeps them for when it's shown again).
     func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters)
+    /// The password of an archive being opened was asked and cancelled: back to where the user was.
+    func fileList(_ list: FileListViewController, didCancelArchive place: ArchivePlace)
 }
 
 extension FileListDelegate {
     func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters) {}
+    func fileList(_ list: FileListViewController, didCancelArchive place: ArchivePlace) {}
 }
 
 /// Contents of the current folder. Shows the same items either as a table ("Details")
@@ -82,10 +85,23 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     #if DEBUG
     var debugShownTags: [String: [String]] { Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.tags.map(\.name)) }) }
     var debugShowsFinderLook: Bool { finderLook != nil }
+    var debugShownNames: [String] { items.map(\.name) }
+    var debugArchiveError: String? { archiveError }
+    var debugSelectedNames: [String] { selectedIndexes.map { items[$0].name } }
     #endif
     private var watcher: DirectoryWatcher?
     private var tagWatcher: TagChangeWatcher?
     private var errorMessage: String?
+    /// The archive shown as a folder (`location` is in it); nil elsewhere.
+    private(set) var archiveBrowser: ArchiveBrowser?
+    /// Reads the archive's listing again when the file changes.
+    private var archiveWatcher: ArchiveFileWatcher?
+    /// The archive's listing is being read (or its password asked).
+    private var archiveLoading = false
+    /// Why the archive (or the folder in it) can't be shown.
+    private var archiveError: String?
+    /// Showing a folder inside an archive: nothing can be changed there.
+    var isInArchive: Bool { location?.isArchive == true }
     private let observers = Observers()
     private let thumbnails = NSCache<NSString, NSImage>()
     private var requestedThumbnails = Set<NSString>()
@@ -284,7 +300,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         collectionView.onSelectionChange = { [weak self] in self?.updateStatus() }
         collectionView.itemName = { [weak self] index in self?.items[index].name ?? "" }
         collectionView.draggingItems = { [weak self] indexes in
-            guard let self else { return [] }
+            guard let self, !self.isInArchive else { return [] }
             return indexes.map { index in
                 let file = self.items[index]
                 let item = NSDraggingItem(pasteboardWriter: file.url as NSURL)
@@ -313,6 +329,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         }
 
         collectionView.registerForDraggedTypes(FileDrop.types)
+        collectionView.refusedDrop = { [weak self] info in
+            guard let self, self.isInArchive else { return nil }
+            return self.archiveDropOperation(info)
+        }
+        collectionView.onRefusedDrop = { [weak self] in
+            DispatchQueue.main.async { ArchiveBrowser.explainReadOnly(in: self?.view.window) }
+        }
         collectionView.dropTarget = { [weak self] point in
             guard let self, let directory = self.directory else { return nil }
             if let index = self.collectionView.dropItemIndex(at: point), self.items[index].isFolder {
@@ -441,6 +464,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let location = Location(url)
         let previous = self.location
         self.location = location
+        archiveLoading = false
+        archiveError = nil
+        if !location.isArchive {
+            archiveBrowser = nil
+            archiveWatcher = nil
+        }
         // Another place: unfiltered (the same one loaded again keeps its filters)
         if let filters {
             self.filters = filters
@@ -496,6 +525,11 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             }
             startSearch(FileSearch(request))
             return
+        case .archive(let archive, let path):
+            // An archive as a folder: its listing, read in the background (the password asked if needed)
+            startSearch(nil)
+            showArchive(ArchivePlace(archive: archive, path: path), select: select)
+            return
         case .folder, .trash:
             break
         }
@@ -540,6 +574,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         }
         if case .server(let server) = location {
             showServerShares(server, login: .silent, then: { [weak self] in self?.finishReload() })
+            return
+        }
+        if case .archive(let archive, let path) = location {
+            showArchive(ArchivePlace(archive: archive, path: path), select: [], keepSelection: true) { [weak self] in self?.finishReload() }
             return
         }
         let produce: FolderLoader.Produce
@@ -640,6 +678,95 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         stopSearch()
         loader.cancel()
         watcher = nil; tagWatcher = nil
+        archiveWatcher = nil
+    }
+
+    // MARK: Archives
+
+    /// A folder of an archive: its items once the listing is read (at once when it's known and
+    /// the archive hasn't changed). The password is asked on the window when the names are
+    /// encrypted; cancelling it goes back (`didCancelArchive`).
+    private func showArchive(_ place: ArchivePlace, select: [URL], keepSelection: Bool = false, then completion: (() -> Void)? = nil) {
+        guard let browser = ArchiveBrowser.browser(for: place.archive) else {
+            archiveBrowser = nil
+            archiveError = ArchiveError.unsupportedOrDamaged("").localizedDescription
+            refilter(keepSelection: false)
+            completion?()
+            return
+        }
+        archiveBrowser = browser
+        if archiveWatcher?.url != browser.archive {
+            archiveWatcher = ArchiveFileWatcher(url: browser.archive) { [weak self] in self?.reload() }
+        }
+        let wanted = Set(select.compactMap(ArchivePlace.init(url:)))
+        archiveLoading = true
+        browser.load(in: view.window) { [weak self] outcome in
+            guard let self, self.location == .archive(place.archive, path: place.path) else { return }
+            archiveLoading = false
+            archiveError = nil
+            var selecting = wanted
+            switch outcome {
+            case .loaded(let index):
+                if let items = browser.items(in: place.path) {
+                    allItems = items
+                } else if index.entry(at: place.path) != nil, let parent = place.parent,
+                          let items = browser.items(in: parent.path) {
+                    // A file of the archive: its folder, with it selected
+                    allItems = items
+                    selecting = [place]
+                } else {
+                    allItems = []
+                    archiveError = L("В архиве нет «%@»", place.path)
+                }
+            case .cancelled:
+                allItems = []
+                allItemsOrder = nil
+                refilter(keepSelection: false)
+                completion?()
+                // (Shows another place: nothing more to do here)
+                delegate?.fileList(self, didCancelArchive: place)
+                return
+            case .failed(let error):
+                allItems = []
+                archiveError = error.localizedDescription
+            }
+            allItemsOrder = nil
+            refilter(keepSelection: keepSelection)
+            if !selecting.isEmpty {
+                let indexes = IndexSet(items.indices.filter { ArchivePlace(url: self.items[$0].url).map(selecting.contains) == true })
+                setSelection(indexes, scrollTo: indexes.first ?? 0)
+            }
+            completion?()
+        }
+        // Still reading: «Загрузка…», not the previous place's items
+        if archiveLoading { refilter(keepSelection: false) }
+    }
+
+    /// Commands that would change the archive (or that need its files on disk) do nothing there;
+    /// the ones that change it say why (`explain`), the others just beep.
+    private func refusedInArchive(explain: Bool = true) -> Bool {
+        guard isInArchive else { return false }
+        if explain { ArchiveBrowser.explainReadOnly(in: view.window) } else { NSSound.beep() }
+        return true
+    }
+
+    /// Unavailable inside an archive (it is read-only; copying out, Quick Look… come with extraction).
+    private static let archiveUnavailable: Set<Selector> = [
+        #selector(cut(_:)), #selector(copy(_:)), #selector(paste(_:)), #selector(moveToTrash(_:)), #selector(deleteForever(_:)),
+        #selector(renameSelected(_:)), #selector(duplicate(_:)), #selector(compress(_:)), #selector(makeAlias(_:)),
+        #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)), #selector(newFolder(_:)), #selector(createNewItem(_:)),
+        #selector(share(_:)), #selector(sendViaAirDrop(_:)), #selector(openInTerminal(_:)), #selector(assignTags(_:)),
+        #selector(customizeFolder(_:)), #selector(showProperties(_:)), #selector(copyPath(_:)), #selector(addToFavorites(_:)),
+        #selector(showOriginal(_:)), #selector(showPackageContents(_:)), #selector(quickLook(_:)), #selector(toggleTag(_:)),
+        #selector(putBackFromTrash(_:)), #selector(emptyTrash(_:)), #selector(revealInFolder(_:)),
+    ]
+
+    /// A drop onto an archive: taken only to say it's read-only (an operation the source offers).
+    private func archiveDropOperation(_ info: NSDraggingInfo) -> NSDragOperation {
+        // (Its own items dragged around in it: nothing)
+        if let source = info.draggingSource as? NSView, source === tableView || source === collectionView { return [] }
+        let mask = info.draggingSourceOperationMask
+        return [NSDragOperation.generic, .copy, .move, .link].first { mask.contains($0) } ?? []
     }
 
     /// What is shown: a folder, the Trash, a tag or the network.
@@ -867,6 +994,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private var sizeJob: CancelFlag?
 
     private func selectionSizeText() -> String? {
+        // Inside an archive: what the listing says (folders: their files)
+        if isInArchive, let index = archiveBrowser?.index {
+            let places = selectedIndexes.compactMap { ArchivePlace(url: items[$0].url) }
+            guard !places.isEmpty else { return nil }
+            let bytes = places.flatMap { index.files(under: $0.path) }.reduce(Int64(0)) { $0 + $1.size }
+            return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        }
         let selected = selectedIndexes.map { items[$0] }.filter { $0.url.isFileURL }
         guard !selected.isEmpty else { return nil }
         let urls = selected.map(\.url)
@@ -918,6 +1052,20 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
                             button: L("Открыть настройки «Полный доступ к диску»…")) { Places.openFullDiskAccessSettings() }
         } else if let errorMessage {
             emptyState.show(L("Нет доступа к папке"), detail: errorMessage)
+        } else if case .archive(let archive, _) = location, let archiveError {
+            // A broken or unsupported archive: another app may still open it
+            emptyState.show(L("Не удалось открыть архив"), detail: archiveError, button: L("Открыть в другой программе…")) {
+                ArchiveBrowser.openInOtherApp(archive)
+            }
+        } else if isInArchive, archiveLoading {
+            emptyState.isHidden = true
+            loadingNotice?.cancel()
+            let notice = DispatchWorkItem { [weak self] in
+                guard let self, self.archiveLoading, self.items.isEmpty else { return }
+                self.emptyState.show(L("Загрузка…"))
+            }
+            loadingNotice = notice
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: notice)
         } else if !filters.isEmpty, !allItems.isEmpty {
             emptyState.show(L("Нет элементов, соответствующих фильтру"), button: L("Сбросить фильтр")) { [weak self] in
                 self?.resetFilters()
@@ -989,6 +1137,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             if let size = selectionSizeText() { status += " — \(size)" }
         }
         if let errorMessage { status = L("Нет доступа: %@", errorMessage) }
+        if isInArchive {
+            if archiveLoading { status = L("Загрузка…") }
+            if let archiveError { status = L("Не удалось открыть архив: %@", archiveError) }
+        }
         delegate?.fileList(self, didUpdateStatus: status)
         QuickLook.selectionChanged(in: self)
     }
@@ -1055,6 +1207,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// ⇧Delete with Windows keys: delete for good, after confirmation.
     func deleteSelectedForever() {
+        if refusedInArchive() { return }
         let urls = selectedIndexes.map { items[$0].url }
         Places.deleteForever(urls, emptying: false)
     }
@@ -1084,7 +1237,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         let urls = targetURLs
         guard let first = urls.first else { return }
         // Apps launch out of their icons, as in Finder
-        for url in urls where LaunchZoom.launches(url) {
+        for url in urls where url.isFileURL && LaunchZoom.launches(url) {
             if let image = iconView(for: url)?.image { LaunchZoom.play(image, from: iconFrameOnScreen(for: url)) }
         }
         delegate?.fileList(self, open: first, in: .current)
@@ -1122,17 +1275,18 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     // MARK: Finder file commands
 
-    @objc func duplicate(_ sender: Any?) { FileCommands.duplicate(targetURLs) }
+    @objc func duplicate(_ sender: Any?) { if !refusedInArchive() { FileCommands.duplicate(targetURLs) } }
     /// «Сжать в ▸ ZIP · 7z · TAR · TAR.GZ» (the format is the menu item's).
-    @objc func compress(_ sender: Any?) { FileCommands.compress(targetURLs, as: .chosen(by: sender)) }
-    @objc func makeAlias(_ sender: Any?) { FileCommands.makeAliases(targetURLs) }
+    @objc func compress(_ sender: Any?) { if !refusedInArchive(explain: false) { FileCommands.compress(targetURLs, as: .chosen(by: sender)) } }
+    @objc func makeAlias(_ sender: Any?) { if !refusedInArchive() { FileCommands.makeAliases(targetURLs) } }
 
-    @objc func extractArchive(_ sender: Any?) { FileCommands.extract(targetURLs) }
+    @objc func extractArchive(_ sender: Any?) { if !refusedInArchive(explain: false) { FileCommands.extract(targetURLs) } }
 
     /// «Распаковать в…»: into a folder the user picks.
-    @objc func extractArchiveTo(_ sender: Any?) { FileCommands.extract(targetURLs, askingForFolderIn: view.window) }
+    @objc func extractArchiveTo(_ sender: Any?) { if !refusedInArchive(explain: false) { FileCommands.extract(targetURLs, askingForFolderIn: view.window) } }
 
     @objc func showOriginal(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         guard let url = targetURLs.first else { return }
         FileCommands.showOriginal(of: url) { [weak self] original in
             guard let self else { return }
@@ -1147,22 +1301,26 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc private func revealInFolder(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         guard let url = targetURLs.first else { return }
         delegate?.fileList(self, reveal: url)
     }
 
     @objc func copyPath(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         let urls = targetURLs
         FileOps.copyPaths(urls.isEmpty ? [directory].compactMap { $0 } : urls)
     }
 
     @objc func moveToTrash(_ sender: Any?) {
+        if refusedInArchive() { return }
         let urls = targetURLs
         guard !urls.isEmpty else { return }
         FileOps.trash(urls)
     }
 
     @objc func newFolder(_ sender: Any?) {
+        if refusedInArchive() { return }
         guard let directory else { return }
         let url = FileOps.newFolderURL(in: directory)
         do {
@@ -1184,6 +1342,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func renameSelected(_ sender: Any?) {
+        if refusedInArchive() { return }
         // F2 again while renaming: keeps renaming (it only starts it)
         guard !InlineRename.isEditing(in: view.window), let index = targetRows.first else { return }
         // Several: «Переименовать N объектов»
@@ -1226,6 +1385,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private func rename(_ url: URL, to rawName: String) {
+        guard !isInArchive else { return }
         // (Return, then the end of editing: the second time the file has its new name already)
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1247,14 +1407,17 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func cut(_ sender: Any?) {
+        if refusedInArchive() { return }
         FileClipboard.shared.cut(targetURLs)
     }
 
     @objc func copy(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         FileClipboard.shared.copy(targetURLs)
     }
 
     @objc func paste(_ sender: Any?) {
+        if refusedInArchive() { return }
         guard let directory else { return }
         FileClipboard.shared.paste(into: directory)
     }
@@ -1286,6 +1449,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func quickLook(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         // A right-clicked item that isn't selected becomes the selection, so the panel shows it
         if clickedIndex >= 0 && !selectedIndexes.contains(clickedIndex) { setSelection(IndexSet(integer: clickedIndex)) }
         QuickLook.toggle(for: self)
@@ -1349,6 +1513,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// ⌘I / ⌥↩ / context menu: the selection, or the folder itself when nothing is selected.
     @objc func showProperties(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         let urls = targetURLs
         PropertiesWindowController.show(for: urls.isEmpty ? [directory].compactMap { $0 } : urls)
     }
@@ -1367,6 +1532,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func deleteForever(_ sender: Any?) {
+        if refusedInArchive() { return }
         Places.deleteForever(targetURLs, emptying: false)
     }
 
@@ -1380,6 +1546,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// "Поделиться…": the system share picker (AirDrop, Messages, Mail…) next to the item.
     @objc func share(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         guard let index = targetRows.first else { return }
         let picker = NSSharingServicePicker(items: targetURLs)
         if viewMode == .details {
@@ -1391,6 +1558,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// AirDrop: the selected files to a nearby device; with nothing selected, Finder's AirDrop window.
     @objc func sendViaAirDrop(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         let urls = targetURLs
         guard !urls.isEmpty, let service = NSSharingService(named: .sendViaAirDrop), service.canPerform(withItems: urls) else {
             Places.openAirDrop()
@@ -1401,11 +1569,13 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// The command bar's «Открыть в терминале»: the selected folders (scripts run), or the folder shown.
     @objc func openInTerminal(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         let urls = targetURLs
         if !urls.isEmpty { TerminalLauncher.open(urls) } else if let directory { TerminalLauncher.open(folder: directory) }
     }
 
     @objc func assignTags(_ sender: Any?) {
+        if refusedInArchive() { return }
         guard let index = targetRows.first ?? selectedIndexes.first, items.indices.contains(index) else { return }
         let urls = targetURLs
         let (anchor, rect) = itemFrame(index)
@@ -1420,6 +1590,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc func customizeFolder(_ sender: Any?) {
+        if refusedInArchive() { return }
         guard let index = targetRows.first ?? selectedIndexes.first, items.indices.contains(index) else { return }
         let anchor: NSView, rect: NSRect
         if viewMode == .details {
@@ -1432,7 +1603,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         FolderCustomizationController.show(for: items[index].url, relativeTo: rect, of: anchor)
     }
 
-    @objc func toggleTag(_ sender: NSMenuItem) { FileContextMenu.toggleTag(sender) }
+    @objc func toggleTag(_ sender: NSMenuItem) { if !refusedInArchive() { FileContextMenu.toggleTag(sender) } }
 
     @objc private func sortByKey(_ sender: NSMenuItem) {
         guard let key = sender.representedObject as? String else { return }
@@ -1467,6 +1638,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// "Создать ▸ …": creates the item and starts renaming it, like Explorer.
     @objc private func createNewItem(_ sender: NSMenuItem) {
+        if refusedInArchive() { return }
         guard let template = sender.representedObject as? NewItemTemplate, let directory else { return }
         do {
             let url = try template.create(in: directory)
@@ -1491,6 +1663,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             menuItem.state = showsItemInfo ? .on : .off
             return directory != nil
         }
+        if isInArchive, let action = menuItem.action, Self.archiveUnavailable.contains(action) { return false }
         switch menuItem.action {
         case #selector(cut(_:)), #selector(copy(_:)), #selector(moveToTrash(_:)), #selector(deleteForever(_:)), #selector(openSelected(_:)),
              #selector(renameSelected(_:)), #selector(openInNewTab(_:)), #selector(openInNewWindow(_:)),
@@ -1548,6 +1721,15 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             add(L("Свойства"), #selector(showProperties(_:)))
             return
         }
+        // Inside an archive: opening (folders in new tabs and windows too); nothing that changes it
+        if clickedIndex >= 0 && isInArchive {
+            add(L("Открыть"), #selector(openSelected(_:)))
+            if targetRows.contains(where: { items[$0].isFolder }) {
+                add(L("Открыть в новой вкладке"), #selector(openInNewTab(_:)))
+                add(L("Открыть в новом окне"), #selector(openInNewWindow(_:)))
+            }
+            return
+        }
         if clickedIndex < 0 && location == .trash {
             add(L("Очистить Корзину"), #selector(emptyTrash(_:)))
             if errorMessage != nil { add(L("Открыть настройки «Полный доступ к диску»…"), #selector(openFullDiskAccess(_:))) }
@@ -1598,7 +1780,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             menu.addItem(withTitle: L("Группировать по"), action: nil, keyEquivalent: "").submenu = makeGroupMenu()
             add(L("Обновить"), #selector(refresh(_:)))
             // The network and a server hold no files: nothing to create, paste or copy the path of
-            if showingNetwork { return }
+            // (nor does an archive, read-only)
+            if showingNetwork || isInArchive { return }
             menu.addItem(.separator())
             menu.addItem(NewItemTemplate.menuItem(target: self, action: #selector(createNewItem(_:)), withFolder: false))
             if let directory, canCreateItems { DeviceImport.addItems(to: menu, into: directory) }
@@ -1684,6 +1867,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// "Добавить в избранное": the selected folders, or the folder shown when nothing is selected.
     @objc func addToFavorites(_ sender: Any?) {
+        if refusedInArchive(explain: false) { return }
         let folders = selectedIndexes.map { items[$0] }.filter(\.isFolder).map(\.url)
         if !folders.isEmpty { folders.forEach { SidebarConfig.pin($0) } } else if let directory { SidebarConfig.pin(directory) }
     }
@@ -1714,11 +1898,17 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        groups.index(forRow: row).flatMap { items.indices.contains($0) ? items[$0].url as NSURL : nil }
+        // (An archive's items aren't files yet: dragging them out comes with extraction)
+        if isInArchive { return nil }
+        return groups.index(forRow: row).flatMap { items.indices.contains($0) ? items[$0].url as NSURL : nil }
     }
 
     func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        if isInArchive {
+            tableView.setDropRow(-1, dropOperation: .on)
+            return archiveDropOperation(info)
+        }
         // Onto a folder row: into that folder; anywhere else: into the current folder
         if dropOperation == .on, let index = groups.index(forRow: row), items.indices.contains(index), items[index].isFolder {
             let operation = FileDrop.operation(for: info, into: items[index].url)
@@ -1731,6 +1921,10 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
                    dropOperation: NSTableView.DropOperation) -> Bool {
+        if isInArchive {
+            DispatchQueue.main.async { [weak self] in ArchiveBrowser.explainReadOnly(in: self?.view.window) }
+            return false
+        }
         if dropOperation == .on, let index = groups.index(forRow: row), items.indices.contains(index), items[index].isFolder {
             return FileDrop.perform(info, into: items[index].url)
         }
@@ -2098,7 +2292,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     private func image(for file: FileItem) -> NSImage {
         // Small icons: previews too, as in Finder's lists — for pictures, videos and PDFs
-        guard !file.isFolder, !AliasIcon.isContainer(file), !SSHFolders.isSystemPseudoFile(file.url),
+        guard file.url.isFileURL, !file.isFolder, !AliasIcon.isContainer(file), !SSHFolders.isSystemPseudoFile(file.url),
               viewMode.usesThumbnails || Self.hasSmallPreview(AliasIcon.previewSource(file)) else { return quickIcon(file) }
         let side = viewMode.iconSize
         let key = thumbnailKey(file, side: side)

@@ -18,6 +18,7 @@ final class SettingsWindowController: NSWindowController {
     private let extensionsCheckbox = NSButton(checkboxWithTitle: L("Показывать все расширения имён файлов"), target: nil, action: nil)
     private let terminalCheckbox = NSButton(checkboxWithTitle: L("«Открыть в терминале» в контекстном меню"), target: nil, action: nil)
     private let terminalPopup = NSPopUpButton()
+    private let archivePopup = NSPopUpButton()
     private let commandBarCheckbox = NSButton(checkboxWithTitle: L("Панель команд под адресной строкой"), target: nil, action: nil)
     private let sshCheckbox = NSButton(checkboxWithTitle: L("Папки по SSH (экспериментально)"), target: nil, action: nil)
     private let loginCheckbox = NSButton(checkboxWithTitle: L("Открывать WinEx при входе в систему"), target: nil, action: nil)
@@ -119,6 +120,12 @@ final class SettingsWindowController: NSWindowController {
         }
         viewModePopup.target = self
         viewModePopup.action = #selector(changeViewMode(_:))
+        for choice in ArchiveDoubleClick.allCases {
+            archivePopup.addItem(withTitle: choice.title)
+            archivePopup.lastItem?.representedObject = choice.rawValue
+        }
+        archivePopup.target = self
+        archivePopup.action = #selector(changeArchiveDoubleClick(_:))
         let wizard = NSButton(title: L("Открыть мастер настройки…"), target: AppDelegate.shared, action: #selector(AppDelegate.showSetupWizard(_:)))
         return SettingsForm.build([
             .row(L("Первая настройка:"), wizard),
@@ -133,6 +140,8 @@ final class SettingsWindowController: NSWindowController {
             .row(L("Окно:"), commandBarCheckbox),
             .row(L("Файлы:"), hiddenCheckbox),
             .row(nil, extensionsCheckbox),
+            .row(L("Двойной щелчок по архиву:"), archivePopup),
+            .row(nil, SettingsForm.hint(L("ZIP, 7z, RAR, TAR: открыть как папку только для чтения или распаковать рядом. «Распаковать» есть и в контекстном меню."))),
             .gap,
             .row(L("Окно WinEx из любой программы:"), hotKeyPopup),
             .row(nil, hotKeyHint),
@@ -334,6 +343,7 @@ final class SettingsWindowController: NSWindowController {
         resetDesktopButton.isEnabled = Settings.replaceFinder
         hiddenCheckbox.state = Settings.showHidden ? .on : .off
         extensionsCheckbox.state = Settings.showAllExtensions ? .on : .off
+        archivePopup.selectItem(at: ArchiveDoubleClick.allCases.firstIndex(of: Settings.archiveDoubleClick) ?? 0)
         commandBarCheckbox.state = Settings.showCommandBar ? .on : .off
         terminalCheckbox.state = Settings.terminalInMenu ? .on : .off
         sshCheckbox.state = Settings.sshFolders ? .on : .off
@@ -547,6 +557,10 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func toggleExtensions(_ sender: NSButton) {
         Settings.showAllExtensions = sender.state == .on
+    }
+
+    @objc private func changeArchiveDoubleClick(_ sender: NSPopUpButton) {
+        Settings.archiveDoubleClick = (sender.selectedItem?.representedObject as? String).flatMap(ArchiveDoubleClick.init(rawValue:)) ?? .openAsFolder
     }
 }
 
