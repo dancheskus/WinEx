@@ -128,7 +128,9 @@ enum Location: Equatable {
         case .shared: L("Общий доступ")
         case .device: title
         case .search(let request):
-            L("Результаты поиска «%@» ", request.text) + (request.wholeMac ? L("на всём Mac") : L("в «%@»", request.folder?.displayName ?? ""))
+            L("Результаты поиска «%@» ", request.text) + (request.wholeMac ? L("на всём Mac")
+                : request.subfolders ? L("в «%@»", request.folder?.displayName ?? "")
+                : L("в «%@», без вложенных папок", request.folder?.displayName ?? ""))
         case .folder, .trash: url.path
         }
     }

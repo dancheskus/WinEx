@@ -131,6 +131,12 @@ enum Settings {
         set { defaults.set(newValue, forKey: "searchWholeMac") }
     }
 
+    /// A folder search looks only in the folder itself, not in its subfolders (off by default).
+    static var searchFolderOnly: Bool {
+        get { defaults.bool(forKey: "searchFolderOnly") }
+        set { defaults.set(newValue, forKey: "searchFolderOnly") }
+    }
+
     /// A folder dragged from WinEx onto the Dock becomes a WinEx stack, not Finder's (on by default).
     static var dockStacksForNewFolders: Bool {
         get { defaults.object(forKey: "dockStacksForNewFolders") as? Bool ?? true }

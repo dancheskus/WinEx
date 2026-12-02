@@ -4584,6 +4584,7 @@ enum Scenarios {
         }
         var cpuStart = 0.0
         Settings.searchWholeMac = false
+        Settings.searchFolderOnly = false
         // (The crash of 0.9.4: the table, hidden in icon view, still counting the rows of a bigger folder)
         let big = s.makeFiles((1...30).map { "file \($0).txt" }, in: "big")
         s.run([
@@ -4599,6 +4600,14 @@ enum Scenarios {
                 s.note("  folder column shown: \(folderColumn?.isHidden == false)")
                 cpuStart = cpuSeconds()
             }),
+            (0.1, "this folder only", { Settings.searchFolderOnly = true; type("отч") }),
+            (1.5, "results, folder only", {
+                s.note("  \(s.window?.selectedTab.title ?? "?") | \(status())")
+                s.note("  \(names())  expect Отчёт 2024.txt only (отчет старый.md is in sub/deep)")
+                Settings.searchFolderOnly = false
+                type("отчёт")
+            }),
+            (2.5, "with subfolders again", { s.note("  \(names())  expect both") ; cpuStart = cpuSeconds() }),
             (5.0, "CPU with results on screen (5 s)", { s.note(String(format: "  %.1f%% of one core", (cpuSeconds() - cpuStart) / 5 * 100)) }),
             (0.1, "clear the field", { type("") }),
             (0.8, "back in the folder", {

@@ -2,13 +2,15 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// What to look for: words in the name (all of them), optionally in the contents too, in a folder
-/// with its subfolders or on the whole Mac. Stored in a tab as an `x-winex-search://` URL.
+/// (with its subfolders or not) or on the whole Mac. Stored in a tab as an `x-winex-search://` URL.
 struct SearchRequest: Equatable {
     var text: String
     /// The folder the search started in (results are shown for it unless `wholeMac`).
     var folder: URL?
     var wholeMac = false
     var contents = true
+    /// In the folder's subfolders too, not only the folder itself (ignored for the whole Mac).
+    var subfolders = true
 
     static let scheme = "x-winex-search"
 
@@ -21,15 +23,17 @@ struct SearchRequest: Equatable {
             URLQueryItem(name: "in", value: folder?.path),
             URLQueryItem(name: "all", value: wholeMac ? "1" : "0"),
             URLQueryItem(name: "content", value: contents ? "1" : "0"),
+            URLQueryItem(name: "sub", value: subfolders ? "1" : "0"),
         ]
         return components.url ?? URL(fileURLWithPath: "/")
     }
 
-    init(text: String, folder: URL?, wholeMac: Bool = false, contents: Bool = true) {
+    init(text: String, folder: URL?, wholeMac: Bool = false, contents: Bool = true, subfolders: Bool = true) {
         self.text = text
         self.folder = folder
         self.wholeMac = wholeMac
         self.contents = contents
+        self.subfolders = subfolders
     }
 
     init?(url: URL) {
@@ -39,12 +43,16 @@ struct SearchRequest: Equatable {
         folder = value("in").map { URL(fileURLWithPath: $0) }
         wholeMac = value("all") == "1"
         contents = value("content") != "0"
+        subfolders = value("sub") != "0"
     }
 
     var words: [String] { text.split(whereSeparator: \.isWhitespace).map(String.init) }
 
     /// Where Spotlight looks: the folder (with subfolders) or every indexed volume.
     var scope: URL? { wholeMac ? nil : folder }
+
+    /// Only the folder's own items are wanted, not those of its subfolders.
+    var folderOnly: URL? { wholeMac || subfolders ? nil : folder }
 
     /// Very short words on the whole Mac would match most of the disk.
     var isTooShort: Bool { text.trimmingCharacters(in: .whitespaces).count < (wholeMac ? 2 : 1) }
@@ -104,6 +112,10 @@ final class FileSearch {
     private var walked: [URL] = []
     private var walk: CancelFlag?
     private var walkedOnce = false
+    /// Results only directly in this folder: Spotlight's are filtered, the walk is one level.
+    private let folderOnly: URL?
+    /// Spotlight isn't asked at all (names in one folder: listing it is quicker and complete).
+    private let skipsSpotlight: Bool
 
     /// Items inside another result are dropped (a shared folder stands for what's in it).
     private let topLevelOnly: Bool
@@ -113,7 +125,8 @@ final class FileSearch {
     /// `nameMatch` enables the fallback walk of `scope` (name searches only). `newestFirst`: the
     /// attribute (a date) to keep the latest matches by when there are too many.
     init(predicate: NSPredicate, scope: URL?, nameMatch: ((String) -> Bool)? = nil,
-         newestFirst: String? = nil, topLevelOnly: Bool = false, extra: [URL] = []) {
+         newestFirst: String? = nil, topLevelOnly: Bool = false, extra: [URL] = [],
+         folderOnly: URL? = nil, skipsSpotlight: Bool = false) {
         query.predicate = predicate
         query.searchScopes = [scope ?? NSMetadataQueryLocalComputerScope]
         // Keep the most relevant (or the latest) matches when there are too many
@@ -124,10 +137,13 @@ final class FileSearch {
         query.notificationBatchingInterval = 0.5
         walkScope = scope
         self.nameMatch = nameMatch
+        self.folderOnly = folderOnly?.standardizedFileURL
+        self.skipsSpotlight = skipsSpotlight
     }
 
     convenience init(_ request: SearchRequest) {
-        self.init(predicate: request.predicate, scope: request.scope, nameMatch: request.scope == nil ? nil : request.nameMatches)
+        self.init(predicate: request.predicate, scope: request.scope, nameMatch: request.scope == nil ? nil : request.nameMatches,
+                  folderOnly: request.folderOnly, skipsSpotlight: request.folderOnly != nil && !request.contents)
     }
 
     /// «Недавние», like Finder's Recents: files in the home folder (iCloud Drive included) opened
@@ -152,9 +168,14 @@ final class FileSearch {
             observers.add(name, object: query) { [weak self] in self?.collect(finished: false) }
         }
         observers.add(.NSMetadataQueryDidFinishGathering, object: query) { [weak self] in self?.collect(finished: true) }
+        if skipsSpotlight {
+            state.gathering = false
+            startWalk()
+            return
+        }
         query.start()
-        // Volumes Spotlight surely doesn't index: walk right away, don't wait for an empty answer
-        if let walkScope, !Self.isIndexedVolume(walkScope) { startWalk() }
+        // Volumes Spotlight surely doesn't index (or one folder's names): walk right away, don't wait for an empty answer
+        if let walkScope, folderOnly != nil || !Self.isIndexedVolume(walkScope) { startWalk() }
     }
 
     func stop() {
@@ -170,6 +191,9 @@ final class FileSearch {
         spotlight = (0..<count).compactMap { index in
             (query.result(at: index) as? NSMetadataItem)?.value(forAttribute: NSMetadataItemPathKey) as? String
         }.map { URL(fileURLWithPath: $0) }
+        if let folderOnly {
+            spotlight = spotlight.filter { $0.standardizedFileURL.deletingLastPathComponent().path == folderOnly.path }
+        }
         state.truncated = query.resultCount > Self.resultLimit
         query.enableUpdates()
         if finished {
@@ -213,11 +237,12 @@ final class FileSearch {
         walk = flag
         state.walking = true
         let showHidden = Settings.showHidden
-        let limit = Self.resultLimit, walkLimit = Self.walkLimit
+        let limit = Self.resultLimit, walkLimit = Self.walkLimit, oneLevel = folderOnly != nil
         // Lowest useful priority: the Mac stays responsive, the battery calm
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
             if !showHidden { options.insert(.skipsHiddenFiles) }
+            if oneLevel { options.insert(.skipsSubdirectoryDescendants) }
             let enumerator = FileManager.default.enumerator(at: scope, includingPropertiesForKeys: [], options: options,
                                                             errorHandler: { _, _ in true })
             var found: [URL] = []

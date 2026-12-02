@@ -338,6 +338,31 @@ struct SearchRequestTests {
         #expect(Location(request.url).directory == nil)
     }
 
+    @Test func folderOnlyScope() {
+        let folder = URL(fileURLWithPath: "/Users/me/Документы")
+        let request = SearchRequest(text: "план", folder: folder, subfolders: false)
+        #expect(SearchRequest(url: request.url) == request)
+        #expect(request.folderOnly == folder && request.scope == folder)
+        #expect(SearchRequest(text: "план", folder: folder).folderOnly == nil)
+        #expect(SearchRequest(text: "план", folder: folder, wholeMac: true, subfolders: false).folderOnly == nil)
+        // Tabs saved before the option still search the subfolders
+        let old = URL(string: "x-winex-search://search?q=a&in=/tmp&all=0&content=1")
+        #expect(old.flatMap { SearchRequest(url: $0) }?.subfolders == true)
+    }
+
+    @MainActor @Test func folderOnlySearchSkipsSubfolders() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("winex-folderonly-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: base.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try Data().write(to: base.appendingPathComponent("plan top.txt"))
+        try Data().write(to: base.appendingPathComponent("sub/plan deep.txt"))
+        let search = FileSearch(SearchRequest(text: "plan", folder: base, contents: false, subfolders: false))
+        search.start()
+        defer { search.stop() }
+        for _ in 0..<100 where search.state.walking || search.state.gathering { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(search.state.results.map(\.lastPathComponent) == ["plan top.txt"])
+    }
+
     @Test func everyWordMustBeInTheName() {
         let request = SearchRequest(text: "отчет 2024", folder: nil)
         #expect(request.nameMatches("Годовой ОТЧЁТ за 2024.pdf"))  // case and diacritics don't matter

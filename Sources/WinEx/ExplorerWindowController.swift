@@ -985,7 +985,8 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             }
             return
         }
-        let request = SearchRequest(text: text, folder: searchFolder, wholeMac: Settings.searchWholeMac, contents: Settings.searchContents)
+        let request = SearchRequest(text: text, folder: searchFolder, wholeMac: Settings.searchWholeMac, contents: Settings.searchContents,
+                                    subfolders: !Settings.searchFolderOnly)
         if case .search(let old) = current {
             guard old != request else { return }
             // Refining the query replaces the results; Back still leads to the folder
@@ -1061,7 +1062,8 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             item.state = on ? .on : .off
         }
         menu.addItem(.sectionHeader(title: L("Где искать")))
-        option(L("В этой папке и вложенных"), #selector(searchInFolder(_:)), on: !Settings.searchWholeMac)
+        option(L("В этой папке и вложенных"), #selector(searchInFolder(_:)), on: !Settings.searchWholeMac && !Settings.searchFolderOnly)
+        option(L("Только в этой папке"), #selector(searchInFolderOnly(_:)), on: !Settings.searchWholeMac && Settings.searchFolderOnly)
         option(L("На всём Mac"), #selector(searchWholeMac(_:)), on: Settings.searchWholeMac)
         menu.addItem(.sectionHeader(title: L("Что искать")))
         option(L("Имена и содержимое"), #selector(searchNamesAndContents(_:)), on: Settings.searchContents)
@@ -1146,14 +1148,16 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         searchField.recentSearches = []
     }
 
-    @objc private func searchInFolder(_ sender: Any?) { setSearchOptions(wholeMac: false) }
+    @objc private func searchInFolder(_ sender: Any?) { setSearchOptions(wholeMac: false, folderOnly: false) }
+    @objc private func searchInFolderOnly(_ sender: Any?) { setSearchOptions(wholeMac: false, folderOnly: true) }
     @objc private func searchWholeMac(_ sender: Any?) { setSearchOptions(wholeMac: true) }
     @objc private func searchNamesAndContents(_ sender: Any?) { setSearchOptions(contents: true) }
     @objc private func searchNamesOnly(_ sender: Any?) { setSearchOptions(contents: false) }
 
     /// Changing an option re-runs the current search with it.
-    private func setSearchOptions(wholeMac: Bool? = nil, contents: Bool? = nil) {
+    private func setSearchOptions(wholeMac: Bool? = nil, folderOnly: Bool? = nil, contents: Bool? = nil) {
         if let wholeMac { Settings.searchWholeMac = wholeMac }
+        if let folderOnly { Settings.searchFolderOnly = folderOnly }
         if let contents { Settings.searchContents = contents }
         searchField.placeholderString = Settings.searchWholeMac ? L("Поиск на Mac") : L("Поиск: %@", searchFolder.displayName)
         if case .search = Location(selectedTab.url) { search(for: searchField.stringValue) }
