@@ -1,5 +1,5 @@
 # 09: Search filter buttons + «Распаковать всё»
-**Status:** review
+**Status:** done
 **Blocked by:** 03, 07
 **Owns files:** Sources/WinEx/ExplorerWindowController.swift (search field + command bar wiring), Sources/WinEx/CommandBar.swift, Sources/WinEx/CommandBarConfig.swift, Sources/WinEx/CommandBarCustomizer.swift, Tests/WinExTests/ (new test file), Sources/WinEx/Localization/English+Filters.swift (also put «Распаковать всё» text here)
 ## What to build

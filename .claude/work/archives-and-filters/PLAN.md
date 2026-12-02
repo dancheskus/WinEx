@@ -42,7 +42,7 @@ Wave 6:            10 Scenarios, README, final check (← all)
 | 06 | Column header filters in Details view | 03 | done | worktree-agent-a8f3151710f03f58b @ 8cc70fe | 2 |
 | 07 | Archive as folder: browsing, read-only, password, setting | 04, 05, 06 | done | worktree-agent-ae23f4a75ae2d5374 @ 120563e | 1 |
 | 08 | Out of the archive: copy, drag, open, Quick Look, desktop | 07 | in_progress | worker-08 (worktree) | 1 |
-| 09 | Search filter buttons + «Распаковать всё» | 03, 07 | in_progress | worker-09 (worktree) | 1 |
+| 09 | Search filter buttons + «Распаковать всё» | 03, 07 | done | worktree-agent-abc9b8cbffe3c46fb @ c8b82fe | 1 |
 | 10 | Scenarios, README, final check | 01–09 | todo | | 0 |
 
 ## Log
@@ -63,3 +63,4 @@ Wave 6:            10 Scenarios, README, final check (← all)
 - 07 verified (diff reviewed: ArchivePlace URL, opening paths, read-only gating, search disabled, password lifetime) and merged; merged: 236 tests, translations 1190/0/0. Desktop/portal open-in-window already done by 07 (AppDelegate.open).
 - Wave 5: dispatched 08 and 09. Ownership tweak: canPerform's .copy/.quickLook in ExplorerWindowController re-enabled by 09 (owns that file), not 08.
 - 08 and 09 stopped by the API rate limit mid-work; resumed both agents after the reset (same worktrees).
+- 09 verified (notes reviewed: ContextualCommand separate from BarCommand, checked-by-meaning, overflow, canPerform copy/quickLook re-enabled) and merged; merged: 250 tests, translations 1197/0/0.
