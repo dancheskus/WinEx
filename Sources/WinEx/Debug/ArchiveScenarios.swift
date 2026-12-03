@@ -787,18 +787,20 @@ extension Scenarios {
             type("")
         }
         flow.wait("back in the folder", until: { s.names() == all }) { _ in s.note("  contextual commands: \(contextualTitles(s))  expect []") }
-        // The magnifier's «Фильтры»: each writes its key to type the value after
-        flow.step("magnifier ▸ Фильтры ▸ Расширение") {
+        // The magnifier's «Фильтры»: submenus of values and of what to type («Больше…» → `размер:>`)
+        flow.step("magnifier ▸ Фильтры ▸ Размер ▸ Больше…") {
             let menu = s.window?.debugSearchOptionsMenu()
-            s.note("  filters: \(menu?.items.filter { $0.action == Selector(("insertSearchFilterKey:")) }.map(\.title) ?? [])")
-            guard let item = menu?.items.first(where: { $0.action == Selector(("insertSearchFilterKey:")) && $0.representedObject as? String == SearchSyntax.Key.ext.rawValue }),
-                  let action = item.action else { return s.note("  (no «Расширение»)") }
+            s.note("  filters: \(menu?.items.filter { $0.submenu != nil }.map(\.title) ?? [])  expect no «Тип»")
+            let size = menu?.items.first { $0.title.hasSuffix(L("Размер")) }?.submenu
+            guard let item = size?.items.first(where: { $0.title.hasSuffix(L("Больше… (например, 10МБ)")) }), let action = item.action else {
+                return s.note("  (no «Больше…»)")
+            }
             NSApp.sendAction(action, to: item.target, from: item)
             let editor = field()?.currentEditor()
-            s.note("  field «\(field()?.stringValue ?? "")», cursor \(editor?.selectedRange.location ?? -1)  expect «\(SearchSyntax.Key.ext.text):», at its end")
+            s.note("  field «\(field()?.stringValue ?? "")», cursor \(editor?.selectedRange.location ?? -1)  expect «\(SearchSyntax.Key.size.text):>», at its end")
         }
-        flow.step("type «pdf»", after: 0.3) { type(SearchSyntax.Key.ext.text + ":pdf") }
-        flow.wait("pdfs", until: { s.names() == ["a.pdf", "big.pdf"] }) { _ in s.note("  \(s.names())  expect [a.pdf, big.pdf]") }
+        flow.step("type «1MB»", after: 0.3) { type(SearchSyntax.Key.size.text + ":>1MB") }
+        flow.wait("big ones", until: { s.names() == ["big.pdf"] }) { _ in s.note("  \(s.names())  expect [big.pdf]") }
         flow.step("clear") { type("") }
         flow.wait("back in the folder", until: { s.names() == all })
         flow.start()

@@ -274,12 +274,32 @@ enum SearchSyntax {
             case .expression(let expression):
                 if let filter = expression.filter {
                     query.filters.add(filter)
+                } else if isUnfinished(expression.value) {
+                    // `размер:>` while the value is being typed: nothing yet, not a word to look for
+                    continue
                 } else {
                     query.words.append(String(text[expression.range]))
                 }
             }
         }
         return query
+    }
+
+    /// A value not typed yet: empty or only a comparison (`>`, `<=`), a range's start (`10МБ..`
+    /// is a valid "from"; `..` alone isn't) or a list's comma.
+    static func isUnfinished(_ value: String) -> Bool {
+        let rest = value.trimmingCharacters(in: CharacterSet(charactersIn: "<>=").union(.whitespaces))
+        return rest.isEmpty || rest == ".." || rest == ","
+    }
+
+    /// `text` without its unfinished expressions (`размер: создан:` → ""): what a filter menu
+    /// writes into, so keys clicked without a value don't pile up.
+    static func withoutUnfinished(_ text: String) -> String {
+        var result = text
+        for expression in expressions(in: text).reversed() where expression.filter == nil && isUnfinished(expression.value) {
+            result.replaceSubrange(expression.range, with: "")
+        }
+        return result.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     /// The value written for `key` (the first one), as typed — to show which button value is chosen.

@@ -224,6 +224,37 @@ enum ContextualCommand: String, CaseIterable {
     struct Choice: Equatable {
         var title: String
         var value: String?
+        /// «Больше…» and the like: `value` is what goes after the key (`>`), the user types the rest.
+        var typed = false
+    }
+
+    /// The values the user types: «Больше…», «Меньше…», «Позже…», «Раньше…», a period or range,
+    /// another extension — after the fixed ones, the title saying what to type.
+    var typedChoices: [Choice] {
+        switch self {
+        case .dateFilter, .createdFilter:
+            [Choice(title: L("Позже… (например, 01.11.26)"), value: ">", typed: true),
+             Choice(title: L("Раньше… (например, 01.11.26)"), value: "<", typed: true),
+             Choice(title: L("Дата или период… (01.11.26..30.11.26)"), value: "", typed: true)]
+        case .sizeFilter:
+            [Choice(title: L("Больше… (например, 10МБ)"), value: ">", typed: true),
+             Choice(title: L("Меньше… (например, 1ГБ)"), value: "<", typed: true),
+             Choice(title: L("От и до… (10МБ..1ГБ)"), value: "", typed: true)]
+        case .extFilter: [Choice(title: L("Другое… (например, pdf)"), value: "", typed: true)]
+        case .kindFilter, .extractAll: []
+        }
+    }
+
+    /// The search text after a typed choice: unfinished expressions dropped, then `key:>` at the
+    /// end for the user to go on (the key's own expression replaced; a new extension added after
+    /// the chosen ones, `расширение:pdf,`).
+    func text(typing choice: Choice, in text: String) -> String {
+        guard let key = filterKey else { return text }
+        let clean = SearchSyntax.withoutUnfinished(text)
+        let chosen = self == .extFilter ? Self.checkedExtensions(in: clean) : []
+        let rest = SearchSyntax.setting(key, to: nil, in: clean)
+        let value = chosen.isEmpty ? (choice.value ?? "") : chosen.joined(separator: ",") + ","
+        return (rest.isEmpty ? "" : rest + " ") + key.text + ":" + value
     }
 
     /// The menu's values, «Любая»/«Любой» first (empty for «Распаковать всё»).
@@ -268,6 +299,7 @@ enum ContextualCommand: String, CaseIterable {
     /// «Расширение ▾» adds or removes one extension (`ext:pdf,docx`), «Любое» removes them all.
     func text(choosing choice: Choice, in text: String) -> String {
         guard let key = filterKey else { return text }
+        let text = SearchSyntax.withoutUnfinished(text)
         guard self == .extFilter, let value = choice.value else { return SearchSyntax.setting(key, to: choice.value, in: text) }
         var chosen = Self.checkedExtensions(in: text)
         if let index = chosen.firstIndex(of: value) { chosen.remove(at: index) } else { chosen.append(value) }

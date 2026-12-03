@@ -516,6 +516,12 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             // «Любой» apart from the values
             if index == 0, choices.count > 1 { menu.addItem(.separator()) }
         }
+        if !command.typedChoices.isEmpty { menu.addItem(.separator()) }
+        for choice in command.typedChoices {
+            let item = menu.addItem(withTitle: choice.title, action: #selector(chooseSearchFilter(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = SearchFilterPick(command: command, choice: choice)
+        }
         return menu
     }
 
@@ -545,6 +551,14 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     @objc private func chooseSearchFilter(_ sender: NSMenuItem) {
         guard let pick = sender.representedObject as? SearchFilterPick else { return }
+        if pick.choice.typed {
+            // The key and the comparison, the cursor after them: the search runs as the value is typed
+            updateSearchFold(open: true)
+            searchField.stringValue = pick.command.text(typing: pick.choice, in: searchField.stringValue)
+            window?.makeFirstResponder(searchField)
+            searchField.currentEditor()?.selectedRange = NSRange(location: (searchField.stringValue as NSString).length, length: 0)
+            return
+        }
         let text = pick.command.text(choosing: pick.choice, in: searchField.stringValue)
         updateSearchFold(open: true)
         searchField.stringValue = text
@@ -1179,16 +1193,15 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         menu.addItem(.sectionHeader(title: L("Что искать")))
         option(L("Имена и содержимое"), #selector(searchNamesAndContents(_:)), on: Settings.searchContents)
         option(L("Только имена"), #selector(searchNamesOnly(_:)), on: !Settings.searchContents)
-        // Filters, as Windows 7's search box: each writes its key into the field to type the value
+        // Filters, as the command bar's over search results: each a submenu of its values and of
+        // what can be typed («Больше…» writes `размер:>` to type the size)
         menu.addItem(.sectionHeader(title: L("Фильтры")))
-        let keys: [(SearchSyntax.Key, String)] = [(.date, L("Дата изменения")), (.created, L("Дата создания")), (.kind, L("Тип")),
-                                                  (.ext, L("Расширение")), (.size, L("Размер"))]
-        for (key, title) in keys {
-            let item = menu.addItem(withTitle: title, action: #selector(insertSearchFilterKey(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = key.rawValue
-            item.toolTip = key.text + ":"
-            item.state = SearchSyntax.expressions(in: searchField.stringValue).contains { $0.key == key } ? .on : .off
+        // (Not «Тип»: kinds are on the command bar over the results; here it only got in the way)
+        for command in [ContextualCommand.dateFilter, .createdFilter, .extFilter, .sizeFilter] {
+            guard let key = command.filterKey else { continue }
+            let item = menu.addItem(withTitle: command.title, action: nil, keyEquivalent: "")
+            item.submenu = searchFilterMenu(command)
+            item.state = SearchSyntax.expressions(in: searchField.stringValue).contains { $0.key == key && $0.filter != nil } ? .on : .off
         }
         menu.addItem(.separator())
         addRecentSearches(to: menu)
@@ -1256,24 +1269,6 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             menu.addItem(item)
         }
         menu.addItem(clear)
-    }
-
-    /// «Фильтры ▸ Расширение» and the like: `расширение:` at the end of the field (or the cursor
-    /// to the end of the one already there), to type the value; the search runs once it's typed.
-    @objc private func insertSearchFilterKey(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let key = SearchSyntax.Key(rawValue: raw) else { return }
-        updateSearchFold(open: true)
-        var text = searchField.stringValue
-        let existing = SearchSyntax.expressions(in: text).first { $0.key == key }
-        if existing == nil {
-            text = text.trimmingCharacters(in: .whitespaces)
-            text += (text.isEmpty ? "" : " ") + key.text + ":"
-            searchField.stringValue = text
-        }
-        window?.makeFirstResponder(searchField)
-        guard let editor = searchField.currentEditor() else { return }
-        let end = existing.map { NSRange($0.range, in: text).upperBound } ?? (text as NSString).length
-        editor.selectedRange = NSRange(location: end, length: 0)
     }
 
     @objc private func repeatSearch(_ sender: NSMenuItem) {

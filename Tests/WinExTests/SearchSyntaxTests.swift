@@ -147,7 +147,8 @@ struct SearchSyntaxTests {
     @Test func unknownsAreWords() {
         let query = parse("foo:bar kind:слон size:10MB ext: дата:завтра http://example.com размер:\"много\" отчёт")
         #expect(query.filters.isEmpty)
-        #expect(query.words == ["foo:bar", "kind:слон", "size:10MB", "ext:", "дата:завтра", "http://example.com", "размер:\"много\"", "отчёт"])
+        // (`ext:` with nothing after it is a filter still being typed: not a word either)
+        #expect(query.words == ["foo:bar", "kind:слон", "size:10MB", "дата:завтра", "http://example.com", "размер:\"много\"", "отчёт"])
         // Quotes in plain words stay as typed
         #expect(parse("\"a b\"").words == ["\"a", "b\""])
     }

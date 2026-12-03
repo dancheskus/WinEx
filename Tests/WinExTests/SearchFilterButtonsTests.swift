@@ -107,6 +107,32 @@ import Testing
         #expect(menu.filter { C.extFilter.isChecked($0, in: "отчёт") }.map(\.title) == ["Любое"])
     }
 
+    // MARK: Typed values, unfinished keys
+
+    @Test func typedChoicesWriteTheKeyAndComparisonToGoOn() throws {
+        let larger = try #require(C.sizeFilter.typedChoices.first)
+        #expect(larger.value == ">" && larger.typed)
+        let key = SearchSyntax.Key.size.text
+        #expect(C.sizeFilter.text(typing: larger, in: "отчёт") == "отчёт \(key):>")
+        // The key's own value is replaced, unfinished keys go
+        #expect(C.sizeFilter.text(typing: larger, in: "отчёт размер:большие создан:") == "отчёт \(key):>")
+        #expect(C.kindFilter.typedChoices.isEmpty)
+        // «Другое…» extension: after the chosen ones
+        let other = try #require(C.extFilter.typedChoices.first)
+        #expect(C.extFilter.text(typing: other, in: "ext:pdf") == SearchSyntax.Key.ext.text + ":pdf,")
+    }
+
+    @Test func unfinishedKeysAreNeitherWordsNorFiltersAndDontPileUp() {
+        #expect(SearchSyntax.parse("размер: создан:").words.isEmpty)
+        #expect(SearchSyntax.parse("отчёт размер:>").words == ["отчёт"])
+        #expect(SearchSyntax.parse("размер:>10МБ").filters.sizes.isEmpty == false)
+        #expect(SearchSyntax.parse("размер:абв").words == ["размер:абв"])  // a wrong value is still a word
+        #expect(SearchSyntax.withoutUnfinished("размер: создан: отчёт ext:pdf,") == "отчёт ext:pdf,")
+        let today = C.Choice(title: "", value: SearchSyntax.DatePreset.today.text)
+        let text = C.dateFilter.text(choosing: today, in: "размер: создан:")
+        #expect(SearchSyntax.expressions(in: text).map(\.key) == [.date])
+    }
+
     @Test func nothingFilteredChecksAny() {
         #expect(checked(.dateFilter, in: "отчёт") == ["Любая"])
         #expect(checked(.kindFilter, in: "") == ["Любой"])
