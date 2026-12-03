@@ -124,6 +124,10 @@ struct SearchSyntaxTests {
         #expect(range("2025") == .init(start: Self.day(2025, 1, 1), end: Self.day(2026, 1, 1)))
         #expect(range("2026-02") == .init(start: Self.day(2026, 2, 1), end: Self.day(2026, 3, 1)))
         #expect(range("01.11.2026") == .init(start: Self.day(2026, 11, 1), end: Self.day(2026, 11, 2)))
+        #expect(range("03.12.26") == .init(start: Self.day(2026, 12, 3), end: Self.day(2026, 12, 4)))
+        #expect(range("31.12.99") == .init(start: Self.day(1999, 12, 31), end: Self.day(2000, 1, 1)))
+        #expect(range("01.11.26..30.11.26") == .init(start: Self.day(2026, 11, 1), end: Self.day(2026, 12, 1)))
+        #expect(range("03.12.026") == nil)
         #expect(range("2026-03..") == .init(start: Self.day(2026, 3, 1), end: nil))
         for value in ["2026-13-01", "2026-02-30", "26-01-01", "2026-xx", "2026-11-30..2026-11-01", "завтра", "..", "2026--1"] {
             #expect(range(value) == nil, "\(value)")

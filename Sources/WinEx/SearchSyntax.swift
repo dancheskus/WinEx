@@ -455,7 +455,7 @@ enum SearchSyntax {
         return period(value, calendar: calendar).map { DateRange(start: $0.start, end: $0.end) }
     }
 
-    /// A year (`2026`), a month (`2026-11`) or a day (`2026-11-01`, `01.11.2026`).
+    /// A year (`2026`), a month (`2026-11`) or a day (`2026-11-01`, `01.11.2026`, `01.11.26`).
     static func period(_ text: String, calendar: Calendar) -> DateInterval? {
         let text = text.trimmingCharacters(in: .whitespaces)
         let dotted = text.contains(".")
@@ -463,7 +463,11 @@ enum SearchSyntax {
             part.allSatisfy(\.isASCII) ? Int(part) : nil
         }
         guard parts.allSatisfy({ $0 != nil }) else { return nil }
-        let numbers: [Int] = dotted ? Array(parts.compactMap { $0 }.reversed()) : parts.compactMap { $0 }
+        var numbers: [Int] = dotted ? Array(parts.compactMap { $0 }.reversed()) : parts.compactMap { $0 }
+        // `03.12.26`: a two-digit year, as Windows reads it — 00–49 are 2000–2049, 50–99 are 1950–1999
+        if dotted, numbers.count == 3, text.split(separator: ".").last?.count == 2, (0...99).contains(numbers[0]) {
+            numbers[0] += numbers[0] < 50 ? 2000 : 1900
+        }
         guard dotted ? numbers.count == 3 : (1...3).contains(numbers.count), (1000...9999).contains(numbers[0]) else { return nil }
         let components = DateComponents(year: numbers[0], month: numbers.count > 1 ? numbers[1] : 1, day: numbers.count > 2 ? numbers[2] : 1)
         guard let month = components.month, (1...12).contains(month), let day = components.day, day >= 1,
