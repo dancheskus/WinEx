@@ -107,7 +107,54 @@ struct CompressExtractTests {
         #expect(!text.items.contains { $0.action == #selector(FileMenuActions.extractArchive(_:)) || $0.action == #selector(FileMenuActions.extractArchiveTo(_:)) })
     }
 
+    @MainActor
+    @Test func extractToTheArchivesFolderNamesItAndStaysNarrow() throws {
+        func menu(for names: [String]) -> NSMenu {
+            let menu = NSMenu()
+            FileContextMenu.addItems(to: menu, for: names.map { URL(fileURLWithPath: "/tmp/nothing-here/" + $0) }, target: CompressMenuActions(),
+                                     folderTabs: false, customizableFolder: false)
+            return menu
+        }
+        let action = #selector(FileMenuActions.extractArchiveIntoFolder(_:))
+        let short = try #require(menu(for: ["Фото.tar.gz"]).items.first { $0.action == action })
+        // (Titles carry MenuStyle's icon padding in front)
+        #expect(short.title.hasSuffix(L("Распаковать в «%@»", "Фото")))
+        #expect(short.toolTip == nil)
+
+        // A long name is cut in the middle; the full one is the tooltip
+        let name = "Очень длинное название архива с отчётами за ноябрь 2026 года финал"
+        let long = try #require(menu(for: [name + ".zip"]).items.first { $0.action == action })
+        let shown = try #require(long.title.components(separatedBy: "«").last?.dropLast())
+        #expect(shown.count <= FileCommands.extractTitleNameLimit)  // (spaces at the cut are dropped)
+        #expect(shown.hasPrefix("Очень") && shown.contains("…") && shown.hasSuffix("финал"))
+        #expect(long.toolTip == name)
+
+        // Several archives: each into its own folder; no archive: no item
+        #expect(menu(for: ["a.zip", "b.7z"]).items.first { $0.action == action }?.title.hasSuffix(L("Распаковать каждый в свою папку")) == true)
+        #expect(!menu(for: ["a.txt"]).items.contains { $0.action == action })
+    }
+
+    @Test func middleTruncationKeepsShortTextsAndTheLimit() {
+        #expect(FileCommands.middleTruncated("Фото", to: 24) == "Фото")
+        let cut = FileCommands.middleTruncated(String(repeating: "а", count: 40), to: 24)
+        #expect(cut.count == 24)
+        #expect(cut.contains("…"))
+    }
+
     // MARK: Placing what was extracted
+
+    @Test func extractingIntoItsOwnFolderWrapsEvenASingleItem() throws {
+        let fm = FileManager.default
+        let folder = try Self.tempFolder()
+        defer { try? fm.removeItem(at: folder) }
+        let staging = folder.appendingPathComponent("staging")
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        try fm.createDirectory(at: folder.appendingPathComponent("Отчёт"), withIntermediateDirectories: false)
+        try Data("x".utf8).write(to: staging.appendingPathComponent("a.txt"))
+        let result = try FileCommands.placeExtracted([staging.appendingPathComponent("a.txt")], archiveName: "Отчёт.zip", in: folder, ownFolder: true)
+        #expect(result.lastPathComponent == "Отчёт (2)")
+        #expect(try fm.contentsOfDirectory(atPath: result.path) == ["a.txt"])
+    }
 
     @Test func oneItemKeepsItsNameSeveralGoIntoAFolderNamedAfterTheArchive() throws {
         let fm = FileManager.default
@@ -351,6 +398,7 @@ private final class CompressMenuActions: NSObject, FileMenuActions {
     func compress(_ sender: Any?) {}
     func extractArchive(_ sender: Any?) {}
     func extractArchiveTo(_ sender: Any?) {}
+    func extractArchiveIntoFolder(_ sender: Any?) {}
     func makeAlias(_ sender: Any?) {}
     func showOriginal(_ sender: Any?) {}
     func showPackageContents(_ sender: Any?) {}

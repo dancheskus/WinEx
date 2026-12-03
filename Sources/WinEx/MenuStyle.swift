@@ -24,6 +24,7 @@ enum MenuStyle {
         "compress:": ("archivebox", "", []),
         "extractArchive:": ("shippingbox.and.arrow.backward", "", []),
         "extractArchiveTo:": ("folder.badge.questionmark", "", []),
+        "extractArchiveIntoFolder:": ("folder.badge.plus", "", []),
         "renameSelected:": ("pencil", "", []),
         "moveToTrash:": ("trash", String(Character(UnicodeScalar(NSBackspaceCharacter)!)), .command),
         "share:": ("square.and.arrow.up", "", []),

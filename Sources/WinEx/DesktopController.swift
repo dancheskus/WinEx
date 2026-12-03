@@ -1662,6 +1662,7 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
         case #selector(showOriginal(_:)): return selectedFileURLs.contains(where: FileCommands.isAlias)
         case #selector(showPackageContents(_:)): return selectedFileURLs.contains(where: FileCommands.isPackage)
         case #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)): return selectedFileURLs.contains(where: FileCommands.canExtract)
+        case #selector(extractArchiveIntoFolder(_:)): return FileCommands.validateExtractIntoFolder(menuItem, for: selectedFileURLs)
         default: return true
         }
     }
@@ -1748,6 +1749,7 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
     @objc func compress(_ sender: Any?) { FileCommands.compress(selectedFileURLs, as: .chosen(by: sender)) }
     @objc func makeAlias(_ sender: Any?) { FileCommands.makeAliases(selectedFileURLs) }
     @objc func extractArchive(_ sender: Any?) { FileCommands.extract(selectedFileURLs) }
+    @objc func extractArchiveIntoFolder(_ sender: Any?) { FileCommands.extractIntoOwnFolders(selectedFileURLs) }
     // (No sheet on the desktop: the panel is a window of its own)
     @objc func extractArchiveTo(_ sender: Any?) { FileCommands.extract(selectedFileURLs, askingForFolderIn: nil) }
 

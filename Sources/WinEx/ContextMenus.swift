@@ -21,6 +21,7 @@ import UniformTypeIdentifiers
     func compress(_ sender: Any?)
     func extractArchive(_ sender: Any?)
     func extractArchiveTo(_ sender: Any?)
+    func extractArchiveIntoFolder(_ sender: Any?)
     func makeAlias(_ sender: Any?)
     func showOriginal(_ sender: Any?)
     func showPackageContents(_ sender: Any?)
@@ -82,6 +83,11 @@ enum FileContextMenu {
         menu.addItem(CompressionFormat.menuItem(target: target))
         if urls.contains(where: FileCommands.canExtract) {
             add(L("Распаковать"), #selector(FileMenuActions.extractArchive(_:)))
+            // «Распаковать в «Имя»» (7-Zip): a long name is shortened, the full one is the tooltip
+            if let title = FileCommands.extractIntoOwnFolderTitle(for: urls) {
+                add(title.title, #selector(FileMenuActions.extractArchiveIntoFolder(_:)))
+                menu.items.last?.toolTip = title.toolTip
+            }
             add(L("Распаковать в…"), #selector(FileMenuActions.extractArchiveTo(_:)))
         }
         menu.addItem(.separator())

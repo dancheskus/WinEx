@@ -439,6 +439,7 @@ private final class PortalGrid: NSView, NSDraggingSource, FileMenuActions, NSMen
     func compress(_ sender: Any?) { FileCommands.compress(selectedURLs, as: .chosen(by: sender)) }
     func extractArchive(_ sender: Any?) { FileCommands.extract(selectedURLs) }
     func extractArchiveTo(_ sender: Any?) { FileCommands.extract(selectedURLs, askingForFolderIn: nil) }
+    func extractArchiveIntoFolder(_ sender: Any?) { FileCommands.extractIntoOwnFolders(selectedURLs) }
     func makeAlias(_ sender: Any?) { FileCommands.makeAliases(selectedURLs) }
     func showOriginal(_ sender: Any?) {
         if let url = selectedURLs.first(where: FileCommands.isAlias) { AppDelegate.shared.reveal(FileCommands.resolved(url)) }

@@ -758,7 +758,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
     private static let archiveUnavailable: Set<Selector> = [
         #selector(cut(_:)), #selector(paste(_:)), #selector(moveToTrash(_:)), #selector(deleteForever(_:)),
         #selector(renameSelected(_:)), #selector(duplicate(_:)), #selector(compress(_:)), #selector(makeAlias(_:)),
-        #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)), #selector(newFolder(_:)), #selector(createNewItem(_:)),
+        #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)), #selector(extractArchiveIntoFolder(_:)), #selector(newFolder(_:)), #selector(createNewItem(_:)),
         #selector(share(_:)), #selector(sendViaAirDrop(_:)), #selector(openInTerminal(_:)), #selector(assignTags(_:)),
         #selector(customizeFolder(_:)), #selector(showProperties(_:)), #selector(copyPath(_:)), #selector(addToFavorites(_:)),
         #selector(showOriginal(_:)), #selector(showPackageContents(_:)), #selector(toggleTag(_:)),
@@ -1286,6 +1286,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     @objc func extractArchive(_ sender: Any?) { if !refusedInArchive(explain: false) { FileCommands.extract(targetURLs) } }
 
+    /// «Распаковать в «Имя»»: into a folder of its own named after the archive.
+    @objc func extractArchiveIntoFolder(_ sender: Any?) { if !refusedInArchive(explain: false) { FileCommands.extractIntoOwnFolders(targetURLs) } }
+
     /// «Распаковать в…»: into a folder the user picks.
     @objc func extractArchiveTo(_ sender: Any?) { if !refusedInArchive(explain: false) { FileCommands.extract(targetURLs, askingForFolderIn: view.window) } }
 
@@ -1719,6 +1722,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         case #selector(showOriginal(_:)): return targetURLs.contains(where: FileCommands.isAlias)
         case #selector(showPackageContents(_:)): return targetURLs.contains(where: FileCommands.isPackage)
         case #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)): return targetURLs.contains(where: FileCommands.canExtract)
+        case #selector(extractArchiveIntoFolder(_:)): return FileCommands.validateExtractIntoFolder(menuItem, for: targetURLs)
         case #selector(paste(_:)):
             return FileClipboard.shared.canPaste
         case #selector(changeViewMode(_:)):

@@ -59,6 +59,45 @@ enum FileCommands {
         urls.filter(canExtract).forEach { extract($0) }
     }
 
+    /// «Распаковать в «Имя»» (7-Zip's "Extract to"): each archive among `urls` goes into a folder of
+    /// its own named after it, next to it — even when it holds a single item.
+    static func extractIntoOwnFolders(_ urls: [URL]) {
+        urls.filter(canExtract).forEach { extract($0, ownFolder: true) }
+    }
+
+    /// The title of «Распаковать в «Имя»» for `urls` (nil when there is no archive among them) and,
+    /// when the name had to be shortened, the full folder name for the tooltip. A long name is cut in
+    /// the middle so it doesn't widen the menu; several archives get «Распаковать каждый в свою папку».
+    nonisolated static func extractIntoOwnFolderTitle(for urls: [URL]) -> (title: String, toolTip: String?)? {
+        let archives = urls.filter(canExtract)
+        guard let only = archives.first else { return nil }
+        guard archives.count == 1 else { return (L("Распаковать каждый в свою папку"), nil) }
+        let name = ArchiveFormat.baseName(of: only.lastPathComponent)
+        let short = middleTruncated(name, to: extractTitleNameLimit)
+        return (L("Распаковать в «%@»", short), short == name ? nil : name)
+    }
+
+    /// The File menu's «Распаковать в «Имя»»: names the selected archive's folder; disabled (generic
+    /// title) without an archive.
+    static func validateExtractIntoFolder(_ item: NSMenuItem, for urls: [URL]) -> Bool {
+        let title = extractIntoOwnFolderTitle(for: urls)
+        item.title = title?.title ?? L("Распаковать в папку")
+        item.toolTip = title?.toolTip
+        return title != nil
+    }
+
+    /// How many characters of the folder name the menu title shows.
+    nonisolated static let extractTitleNameLimit = 24
+
+    /// `text` cut to `limit` characters with "…" in the middle (the end keeps a bit more, where
+    /// names usually differ: "Отчёт за ноябрь… финал").
+    nonisolated static func middleTruncated(_ text: String, to limit: Int) -> String {
+        guard text.count > limit, limit > 1 else { return text }
+        let tail = (limit - 1) / 2
+        let head = limit - 1 - tail
+        return String(text.prefix(head)).trimmingCharacters(in: .whitespaces) + "…" + String(text.suffix(tail)).trimmingCharacters(in: .whitespaces)
+    }
+
     /// «Распаковать в…»: asks for a folder (a sheet on `window`, if given), then extracts each
     /// archive among `urls` into it.
     static func extract(_ urls: [URL], askingForFolderIn window: NSWindow?) {
@@ -85,7 +124,8 @@ enum FileCommands {
     /// (again after a wrong one) unless `password` is right; cancelling leaves nothing behind. A
     /// progress window appears when it takes more than a moment; ⌘Z removes the result.
     /// (Browsing an archive passes the password the user already gave.)
-    static func extract(_ archive: URL, to destination: URL? = nil, password: String? = nil, window: NSWindow? = nil) {
+    /// With `ownFolder`, everything goes into a folder named after the archive («Распаковать в «Имя»»).
+    static func extract(_ archive: URL, to destination: URL? = nil, ownFolder: Bool = false, password: String? = nil, window: NSWindow? = nil) {
         guard let format = ArchiveFormat.detect(archive) else { return }
         let folder = destination ?? archive.deletingLastPathComponent()
         let headline: [(text: String, link: URL?)] = [(L("Распаковка «%@» в ", archive.lastPathComponent), nil), (folder.displayName, folder)]
@@ -97,7 +137,7 @@ enum FileCommands {
                 }) { password -> URL? in
                     let progress = ProgressRelay()
                     let job = Task {
-                        try await extractPlacing(archive, format: format, into: folder, password: password, engine: engine) { progress.send($0) }
+                        try await extractPlacing(archive, format: format, into: folder, ownFolder: ownFolder, password: password, engine: engine) { progress.send($0) }
                     }
                     let panel = ArchiveProgress(headline: headline, total: 0) { job.cancel() }
                     progress.panel = panel
@@ -122,21 +162,22 @@ enum FileCommands {
 
     /// The extraction itself (no windows): into a hidden folder in `folder` first, then placed by
     /// the naming rule (`placeExtracted`). Returns what was created; nothing is left on failure.
-    nonisolated static func extractPlacing(_ archive: URL, format: ArchiveFormat, into folder: URL, password: String?, engine: ArchiveEngine,
+    nonisolated static func extractPlacing(_ archive: URL, format: ArchiveFormat, into folder: URL, ownFolder: Bool = false, password: String?, engine: ArchiveEngine,
                                            progress: (@Sendable (ArchiveExtractionProgress) -> Void)? = nil) async throws -> URL {
         let fm = FileManager.default
         let staging = folder.appendingPathComponent(".winex-extract-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: staging) }
         let items = try await engine.extract(archive, format: format, to: staging, password: password, progress: progress)
         try Task.checkCancellation()
-        return try placeExtracted(items, archiveName: archive.lastPathComponent, in: folder)
+        return try placeExtracted(items, archiveName: archive.lastPathComponent, in: folder, ownFolder: ownFolder)
     }
 
     /// A single top-level item keeps its name; several (or none) go into a folder named after the
-    /// archive without its extension(s) ("Фото.tar.gz" → "Фото"). Free names via `FileOps.newItemURL`.
-    nonisolated static func placeExtracted(_ items: [URL], archiveName: String, in folder: URL) throws -> URL {
+    /// archive without its extension(s) ("Фото.tar.gz" → "Фото"); with `ownFolder`, a single item
+    /// too. Free names via `FileOps.newItemURL`.
+    nonisolated static func placeExtracted(_ items: [URL], archiveName: String, in folder: URL, ownFolder: Bool = false) throws -> URL {
         let fm = FileManager.default
-        if items.count == 1, let only = items.first {
+        if !ownFolder, items.count == 1, let only = items.first {
             let result = FileOps.newItemURL(named: only.lastPathComponent, in: folder)
             try fm.moveItem(at: only, to: result)
             return result
