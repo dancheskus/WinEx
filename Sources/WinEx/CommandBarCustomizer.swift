@@ -41,6 +41,11 @@ final class CommandBarCustomizer: NSPanel, NSWindowDelegate {
         stack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 16, right: 20)
         stack.translatesAutoresizingMaskIntoConstraints = false
         buttons.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40).isActive = true
+        // The stack keeps the left inset only: the right one is kept here, so the default set (its
+        // widest view) doesn't run into the window's edge
+        for view in [palette, defaultSet] as [NSView] {
+            view.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor, constant: -20).isActive = true
+        }
         hint.preferredMaxLayoutWidth = 640
         let content = NSView()
         content.addSubview(stack)
