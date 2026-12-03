@@ -165,3 +165,135 @@ enum CommandBarConfig {
         return items
     }
 }
+
+/// A command the bar shows only where it means something, after the user's commands (as
+/// Explorer's search and archive commands): «Дата изменения ▾», «Тип ▾», «Размер ▾» over search
+/// results, «Распаковать всё» inside an archive. Not the user's to arrange — the customizer
+/// doesn't offer them and `CommandBarConfig` doesn't keep them.
+enum ContextualCommand: String, CaseIterable {
+    case dateFilter, kindFilter, sizeFilter, extractAll
+
+    /// The ones `location` gets.
+    static func commands(for location: Location?) -> [ContextualCommand] {
+        switch location {
+        case .search: [.dateFilter, .kindFilter, .sizeFilter]
+        case .archive: [.extractAll]
+        default: []
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .dateFilter: L("Дата изменения")
+        case .kindFilter: L("Тип")
+        case .sizeFilter: L("Размер")
+        case .extractAll: L("Распаковать всё")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .dateFilter: "calendar"
+        case .kindFilter: "doc.text"
+        case .sizeFilter: "ruler"
+        case .extractAll: "archivebox"
+        }
+    }
+
+    /// A pull-down of search filter values; «Распаковать всё» acts at once.
+    var isMenu: Bool { filterKey != nil }
+
+    /// The search field's expression the menu writes.
+    var filterKey: SearchSyntax.Key? {
+        switch self {
+        case .dateFilter: .date
+        case .kindFilter: .kind
+        case .sizeFilter: .size
+        case .extractAll: nil
+        }
+    }
+
+    /// One value of a filter menu: what it's called, what it writes (nil: «Любой», removes the
+    /// expression).
+    struct Choice: Equatable {
+        var title: String
+        var value: String?
+    }
+
+    /// The menu's values, «Любая»/«Любой» first (empty for «Распаковать всё»).
+    var choices: [Choice] {
+        switch self {
+        case .dateFilter:
+            [Choice(title: L("Любая"), value: nil)] + SearchSyntax.DatePreset.allCases.map { Choice(title: Self.title(of: $0), value: $0.text) }
+        case .kindFilter:
+            [Choice(title: L("Любой"), value: nil)] + SearchSyntax.Kind.allCases.map { Choice(title: Self.title(of: $0), value: $0.text) }
+        case .sizeFilter:
+            [Choice(title: L("Любой"), value: nil)] + SearchSyntax.SizeGroup.allCases.map { Choice(title: Self.title(of: $0), value: $0.text) }
+        case .extractAll: []
+        }
+    }
+
+    /// Whether `choice` is what `text` filters by now — typed by hand too, in either language
+    /// (`date:today` checks «Сегодня»); «Любой» when there's no valid expression of the key.
+    func isChecked(_ choice: Choice, in text: String) -> Bool {
+        guard let key = filterKey else { return false }
+        // (The same key twice is either value: each one is checked)
+        let values = SearchSyntax.expressions(in: text).filter { $0.key == key && $0.filter != nil }.map(\.value)
+        guard let value = choice.value else { return values.isEmpty }
+        return values.contains { typed in
+            switch self {
+            case .dateFilter: SearchSyntax.DatePreset.named(typed).map { $0.text == value } ?? false
+            case .kindFilter: typed.split(separator: ",").contains { SearchSyntax.Kind.named(String($0))?.text == value }
+            case .sizeFilter: SearchSyntax.SizeGroup.named(typed).map { $0.text == value } ?? false
+            case .extractAll: false
+            }
+        }
+    }
+
+    /// The search text after `choice` is picked: the key's expressions replaced by it (or removed).
+    func text(choosing choice: Choice, in text: String) -> String {
+        guard let key = filterKey else { return text }
+        return SearchSyntax.setting(key, to: choice.value, in: text)
+    }
+
+    private static func title(of preset: SearchSyntax.DatePreset) -> String {
+        switch preset {
+        case .today: L("Сегодня")
+        case .yesterday: L("Вчера")
+        case .thisWeek: L("На этой неделе")
+        case .thisMonth: L("В этом месяце")
+        case .thisYear: L("В этом году")
+        }
+    }
+
+    private static func title(of kind: SearchSyntax.Kind) -> String {
+        switch kind {
+        case .folder: L("Папки")
+        case .document: L("Документы")
+        case .image: L("Изображения")
+        case .music: L("Музыка")
+        case .video: L("Видео")
+        case .archive: L("Архивы")
+        case .application: L("Программы")
+        case .pdf: L("PDF-документы")
+        case .text: L("Текст")
+        case .presentation: L("Презентации")
+        case .spreadsheet: L("Таблицы")
+        case .diskImage: L("Образы дисков")
+        case .font: L("Шрифты")
+        }
+    }
+
+    /// As «Группировать по ▸ Размер» names the groups.
+    private static func title(of group: SearchSyntax.SizeGroup) -> String {
+        switch group {
+        case .empty: L("Пустые")
+        case .tiny: L("Крошечные (до 16 КБ)")
+        case .small: L("Маленькие (16 КБ – 1 МБ)")
+        case .medium: L("Средние (1 – 128 МБ)")
+        case .large: L("Большие (128 МБ – 1 ГБ)")
+        case .huge: L("Огромные (1 – 4 ГБ)")
+        case .gigantic: L("Гигантские (больше 4 ГБ)")
+        }
+    }
+}

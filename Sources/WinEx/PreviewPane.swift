@@ -155,10 +155,67 @@ final class PreviewPane: NSView {
     /// Shows `selection`; nothing at all when nothing is selected, as in Finder. The same items
     /// again change nothing (the list reports often).
     func show(selection: [URL]) {
+        // An item of an archive: extracted into the cache to be shown
+        if selection.count == 1, let place = ArchivePlace(url: selection[0]), !place.path.isEmpty {
+            return showArchiveItem(place)
+        }
         let files = selection.filter(\.isFileURL)
-        guard files != urls else { return }
+        guard files != urls || archivePlace != nil else { return }
+        archivePlace = nil
         urls = files
         reload()
+    }
+
+    /// The archive's item shown (its file extracted into the cache, or being extracted).
+    private var archivePlace: ArchivePlace?
+
+    /// An item of an archive: its name, kind, size and date at once, with a note while the file
+    /// is extracted into the cache (in the background; an encrypted one only when its password
+    /// was given), then the file as any other — without tags and «Свойства» (it's a copy). A
+    /// folder isn't extracted.
+    private func showArchiveItem(_ place: ArchivePlace) {
+        guard place != archivePlace else { return }
+        archivePlace = place
+        guard let browser = ArchiveBrowser.existing(for: place.archive), let entry = browser.index?.entry(at: place.path) else {
+            urls = []
+            return reload()
+        }
+        if !entry.isFolder, let cached = browser.cached(place.path) { return showExtracted(cached) }
+        let item = ArchiveBrowser.item(for: entry, in: place.archive)
+        let waiting = !entry.isFolder && !browser.needsPassword(for: place.path)
+        showArchivePlaceholder(item, note: entry.isFolder ? nil : waiting ? L("Извлечение из архива…") : L("Нужен пароль архива"))
+        guard waiting else { return }
+        Task { @MainActor [weak self] in
+            // Arrowing through the archive: only the item the selection stops at is extracted
+            try? await Task.sleep(for: .milliseconds(150))
+            guard self?.archivePlace == place else { return }
+            let file = try? await browser.extractToCache(place.path, in: nil, asking: false)
+            guard let self, self.archivePlace == place else { return }
+            if let file { self.showExtracted(file) } else { self.showArchivePlaceholder(item, note: nil) }
+        }
+    }
+
+    private func showExtracted(_ file: URL) {
+        urls = [file]
+        reload()
+        for view in [tagsHeading, tagStrip, infoButton] as [NSView] { view.isHidden = true }
+        needsLayout = true
+    }
+
+    private func showArchivePlaceholder(_ item: FileItem, note: String?) {
+        urls = []
+        reload()
+        for view in [iconView, nameLabel, kindLabel, openButton] as [NSView] { view.isHidden = false }
+        iconView.image = item.icon
+        iconIsFolder = item.isFolder
+        fullName = item.name
+        let size = item.size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
+        kindLabel.stringValue = [item.typeDescription, size, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+        if let modified = item.modified {
+            infoHeading.isHidden = false
+            setLines([(L("Изменён"), Self.date(modified), false)])
+        }
+        needsLayout = true
     }
 
     /// Reads everything about what's shown again (a file changed, the pane was shown).
@@ -535,7 +592,8 @@ final class PreviewPane: NSView {
             ceil(field.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? 16)
         }
         var y: CGFloat = margin
-        if urls.isEmpty {
+        // (Nothing shown — but an archive's item waiting to be extracted shows its icon, name and kind)
+        if urls.isEmpty && iconView.isHidden {
             document.frame = NSRect(x: 0, y: 0, width: width, height: scrollView.contentSize.height)
             return
         }

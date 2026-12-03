@@ -7,8 +7,9 @@ enum FileGrouping {
     /// What files can be grouped by (`FileColumn` raw values), in the sort menu's order.
     static let keys: [FileColumn] = [.type, .opened, .added, .date, .created, .size, .tags]
 
-    /// The group `item` falls in: groups come in `rank` order, then by `title`.
-    struct Group: Equatable {
+    /// The group `item` falls in: groups come in `rank` order, then by `title`. Also a column
+    /// filter's value (see `FileFilters`): filters and groups share these buckets.
+    struct Group: Hashable {
         var rank: Int
         var title: String
     }
@@ -22,10 +23,37 @@ enum FileGrouping {
         case "opened": return dateGroup(item.lastOpened, now: now, calendar: calendar)
         case "tags":
             // By the first tag, as sorting by tags; untagged last
-            return item.tags.first.map { Group(rank: 0, title: $0.name) } ?? Group(rank: 1, title: L("Без тегов"))
+            return item.tags.first.map { tagGroup($0.name) } ?? untaggedGroup
         case "size": return sizeGroup(item.isFolder ? nil : item.size ?? 0)
+        case "name": return nameGroup(item.name)
         default: return Group(rank: 0, title: "")
         }
+    }
+
+    /// Every group `item` is in: one, except by tags, where it's in each of its tags' groups
+    /// (column filters; grouping uses the first, see `group(of:by:)`).
+    static func groups(of item: FileItem, by key: String, now: Date = Date(), calendar: Calendar = .current) -> [Group] {
+        guard key == "tags" else { return [group(of: item, by: key, now: now, calendar: calendar)] }
+        return item.tagNames.isEmpty ? [untaggedGroup] : item.tagNames.map(tagGroup)
+    }
+
+    static func tagGroup(_ name: String) -> Group { Group(rank: 0, title: name) }
+    static var untaggedGroup: Group { Group(rank: 1, title: L("Без тегов")) }
+
+    /// Explorer's name ranges by the first letter: A–H, I–P, Q–Z, 0–9, then the rest (other
+    /// alphabets, symbols). Accents don't matter (É is in A–H).
+    static func nameGroup(_ name: String) -> Group {
+        let first = name.first.map { String($0).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        if let scalar = first?.unicodeScalars.first, first?.unicodeScalars.count == 1 {
+            switch scalar {
+            case "a"..."h": return Group(rank: 0, title: "A–H")
+            case "i"..."p": return Group(rank: 1, title: "I–P")
+            case "q"..."z": return Group(rank: 2, title: "Q–Z")
+            case "0"..."9": return Group(rank: 3, title: "0–9")
+            default: break
+            }
+        }
+        return Group(rank: 4, title: L("Другие"))
     }
 
     /// Finder's kinds (as its «Группировать по ▸ Тип»): broad ones — Word's .doc and .docx are both
@@ -58,12 +86,20 @@ enum FileGrouping {
         if days < 30 { return Group(rank: 3, title: L("Предыдущие 30 дней")) }
         let year = calendar.component(.year, from: date), month = calendar.component(.month, from: date)
         if year == calendar.component(.year, from: now) {
-            let locale = Locale(identifier: Localization.isEnglish ? "en_US" : "ru_RU")
-            let formatter = DateFormatter()
-            formatter.locale = locale
-            return Group(rank: 100 - month, title: formatter.standaloneMonthSymbols[month - 1].capitalized(with: locale))
+            let names = Localization.isEnglish ? englishMonths : russianMonths
+            return Group(rank: 100 - month, title: names.indices.contains(month - 1) ? names[month - 1] : String(month))
         }
         return Group(rank: 10_000 - year, title: String(year))
+    }
+
+    /// Month names for `dateGroup` (made once: a filter asks for every item of a big folder).
+    private static let englishMonths = monthNames("en_US")
+    private static let russianMonths = monthNames("ru_RU")
+    private static func monthNames(_ identifier: String) -> [String] {
+        let locale = Locale(identifier: identifier)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        return formatter.standaloneMonthSymbols.map { $0.capitalized(with: locale) }
     }
 
     /// Explorer's size groups, small to big; folders last.

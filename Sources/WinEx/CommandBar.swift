@@ -26,8 +26,23 @@ final class CommandBar: NSView, NSDraggingSource {
     /// The bar's context menu: «Настроить панель команд…», «Скрыть панель команд».
     var onCustomize: (() -> Void)?
     var onHide: (() -> Void)?
-    /// Scenario hook: "new", "sort", "group", "view", "more" as each menu opens.
+    /// Scenario hook: "new", "sort", "group", "view", "more" (and a contextual command's raw
+    /// value) as each menu opens.
     var onMenuOpen: ((String) -> Void)?
+
+    /// The commands of the place shown (`ContextualCommand.commands(for:)`), after the user's own
+    /// behind a divider; they go into "…" like the others when the window is narrow (the user's
+    /// commands first). Not shown while the bar is arranged.
+    var contextualCommands: [ContextualCommand] = [] {
+        didSet { if contextualCommands != oldValue { rebuildContextual() } }
+    }
+    /// A contextual pull-down's menu, built when it opens.
+    var contextualMenuProvider: ((ContextualCommand) -> NSMenu?)?
+    /// Where a contextual command that acts at once goes.
+    var contextualAction: ((ContextualCommand) -> (action: Selector, target: AnyObject?)?)?
+    /// The contextual commands' buttons, in order.
+    private(set) var contextualButtons: [CommandButton] = []
+    private let contextualDivider = CommandBar.divider()
 
     let moreButton = CommandButton(symbol: "ellipsis", tip: L("Другие команды"))
     /// The commands on the bar.
@@ -136,9 +151,35 @@ final class CommandBar: NSView, NSDraggingSource {
             buttons[command] = button
             return button
         }
-        stack.setViews(itemViews, in: .leading)
+        stack.setViews(itemViews + contextualViews, in: .leading)
         updateState()
         needsLayout = true
+    }
+
+    /// The divider and the contextual commands (none when there are none).
+    private var contextualViews: [NSView] {
+        contextualButtons.isEmpty ? [] : [contextualDivider] + contextualButtons
+    }
+
+    private func rebuildContextual() {
+        contextualButtons = contextualCommands.map(makeButton)
+        stack.setViews(itemViews + contextualViews, in: .leading)
+        updateState()
+        needsLayout = true
+    }
+
+    private func makeButton(_ command: ContextualCommand) -> CommandButton {
+        let button = CommandButton(symbol: command.symbol, title: command.title, tip: command.title, menu: command.isMenu)
+        button.contextual = command
+        if command.isMenu {
+            button.onClick = { [weak self, weak button] in
+                self?.pop({ self?.contextualMenuProvider?(command) }, under: button, name: command.rawValue)
+            }
+        } else if let (action, target) = contextualAction?(command) {
+            button.action = action
+            button.target = target
+        }
+        return button
     }
 
     private func makeButton(_ command: BarCommand) -> CommandButton {
@@ -224,11 +265,13 @@ final class CommandBar: NSView, NSDraggingSource {
         let available = bounds.width - 20
         guard available > 0 else { return }
         var dropped = Set<ObjectIdentifier>()
+        // (The contextual commands come after the user's, and go into "…" after them)
+        let barViews = itemViews + contextualViews
         func shownViews() -> [NSView] {
             if isEditing { return itemViews + [moreDivider, moreButton] }
             var shown: [NSView] = []
             var divider: NSView?
-            for view in itemViews {
+            for view in barViews {
                 if view is CommandButton {
                     guard !dropped.contains(ObjectIdentifier(view)) else { continue }
                     if let divider { shown.append(divider) }
@@ -251,20 +294,26 @@ final class CommandBar: NSView, NSDraggingSource {
             } + stack.spacing * CGFloat(max(views.count - 1, 0))
         }
         if !isEditing {
-            for button in itemViews.reversed() where button is CommandButton && width(shownViews()) > available {
+            let dropOrder: [NSView] = itemViews.reversed() + contextualButtons.reversed()
+            for button in dropOrder where button is CommandButton && width(shownViews()) > available {
                 dropped.insert(ObjectIdentifier(button))
             }
         }
         let shown = Set(shownViews().map(ObjectIdentifier.init))
-        for view in itemViews + [moreDivider] where view.isHidden == shown.contains(ObjectIdentifier(view)) {
+        for view in barViews + [moreDivider] where view.isHidden == shown.contains(ObjectIdentifier(view)) {
             view.isHidden = !shown.contains(ObjectIdentifier(view))
         }
-        overflow = itemViews.compactMap { $0 as? CommandButton }.filter { dropped.contains(ObjectIdentifier($0)) }
+        overflow = barViews.compactMap { $0 as? CommandButton }.filter { dropped.contains(ObjectIdentifier($0)) }
     }
 
     /// "…": the commands that didn't fit (their menus as submenus), then its own.
     func moreMenuWithOverflow() -> NSMenu? {
         let menu = moreMenu?() ?? NSMenu()
+        // In "…" «Сжать в ZIP-файл» offers every format: «Сжать в ▸ ZIP · 7z · TAR · TAR.GZ» (the
+        // button on the bar itself makes a ZIP)
+        for item in menu.items where item.action == #selector(FileMenuActions.compress(_:)) && item.submenu == nil {
+            Self.offerCompressionFormats(item)
+        }
         guard !overflow.isEmpty else { return menu }
         menu.autoenablesItems = false
         for (index, button) in overflow.enumerated() {
@@ -274,6 +323,12 @@ final class CommandBar: NSView, NSDraggingSource {
             item.state = button.isOn ? .on : .off
             if let command = button.command, command.isMenu {
                 item.submenu = menuProvider?(command)
+            } else if let command = button.contextual, command.isMenu {
+                item.submenu = contextualMenuProvider?(command)
+            } else if button.command == .compress, let action = button.action, let target = button.target {
+                item.action = action
+                item.target = target
+                Self.offerCompressionFormats(item)
             } else {
                 item.action = #selector(performOverflow(_:))
                 item.target = self
@@ -283,6 +338,13 @@ final class CommandBar: NSView, NSDraggingSource {
         }
         if menu.items.count > overflow.count { menu.insertItem(.separator(), at: overflow.count) }
         return menu
+    }
+
+    /// Turns a «Сжать в ZIP-файл» item into «Сжать в ▸» with a format each, sent where it was.
+    private static func offerCompressionFormats(_ item: NSMenuItem) {
+        item.title = L("Сжать в")
+        item.submenu = CompressionFormat.menu(target: item.target)
+        item.action = nil
     }
 
     @objc private func performOverflow(_ sender: NSMenuItem) {
@@ -325,7 +387,7 @@ final class CommandBar: NSView, NSDraggingSource {
     }
 
     private var commandButtons: [CommandButton] {
-        itemViews.compactMap { $0 as? CommandButton } + [moreButton]
+        itemViews.compactMap { $0 as? CommandButton } + contextualButtons + [moreButton]
     }
 
     // MARK: - Context menu
@@ -501,8 +563,10 @@ final class CommandButton: NSView {
     var isOn = false { didSet { needsDisplay = true } }
     /// The bar is being arranged: every command looks available, none lights up.
     var isEditing = false { didSet { updateLook() } }
-    /// The command it is ("…" has none).
+    /// The command it is ("…" and contextual commands have none).
     var command: BarCommand?
+    /// The contextual command it is (`CommandBar.contextualCommands`).
+    var contextual: ContextualCommand?
 
     private var hovering = false { didSet { needsDisplay = true } }
     private var pressed = false { didSet { needsDisplay = true } }

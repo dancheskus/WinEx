@@ -7,7 +7,8 @@ import UniformTypeIdentifiers
 enum InlineVideo {
     /// Videos and audio files: both play in place (a sound just over its icon, the ring showing how far).
     static func isVideo(_ url: URL) -> Bool {
-        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        // (Not a file yet — an archive's item: nothing to play)
+        guard url.isFileURL, let type = UTType(filenameExtension: url.pathExtension) else { return false }
         return type.conforms(to: .movie) || type.conforms(to: .audio)
     }
 
@@ -148,6 +149,8 @@ enum ItemInfo {
     /// The line for `file`, or nil (nothing to say, or not known yet — then `ready` brings it).
     static func text(for file: FileItem, ready: @escaping @MainActor (String) -> Void) -> String? {
         let url = file.url
+        // An archive's item (a server): nothing to read on disk — a file's size
+        guard url.isFileURL else { return file.isFolder ? nil : file.sizeDescription }
         if !file.isFolder, InlineVideo.isVideo(url) { return InlineVideo.duration(of: url, ready: ready) }
         if !file.isFolder, UTType(filenameExtension: url.pathExtension)?.conforms(to: .archive) == true { return file.sizeDescription }
         let isImage = !file.isFolder && UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true

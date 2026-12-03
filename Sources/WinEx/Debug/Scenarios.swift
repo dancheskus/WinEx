@@ -103,6 +103,9 @@ enum Scenarios {
         "cloudclick": cloudClick,
         "foldersort": folderSort,
         "devicecontext": deviceContext,
+        "archives": archives,
+        "iso": iso,
+        "filters": filters,
     ]
 
     /// Sorting is each folder's own: sorted by date in one folder, another stays by name, and the
@@ -4094,7 +4097,8 @@ enum Scenarios {
         ])
     }
 
-    /// A big archive: the extraction window with its percentage (scripts/capture-window.sh unzip).
+    /// A big archive: double-click opens it as a folder; set to extract, double-click shows the
+    /// extraction window with its percentage (scripts/capture-window.sh unzip).
     static func unzip(_ s: Scenario) {
         let source = s.makeFiles([], in: "big")
         let chunk = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
@@ -4106,18 +4110,50 @@ enum Scenarios {
         zip.waitUntilExit()
         try? FileManager.default.removeItem(at: source)
         s.note("  archive: \(s.files())")
-        FileCommands.extract(s.sandbox.appendingPathComponent("big.zip"))
+        // Double-click opens it as a folder (the listing of 1500 files read in the background);
+        // with Settings ▸ Основные set to extract, double-click extracts it with its progress window
+        let savedDoubleClick = Settings.archiveDoubleClick
+        Settings.archiveDoubleClick = .openAsFolder
+        s.window?.navigate(to: s.sandbox)
+        s.setViewMode(.details)
+        func openZip() {
+            s.select("big.zip")
+            s.send("openSelected:")
+        }
+        func shownAsFolder(_ tries: Int) {
+            if ArchivePlace(url: s.window?.selectedTab.url ?? s.sandbox) != nil, s.names() == ["big"] {
+                s.note("  double-click: opened as a folder: \(s.names()), tabs \(s.window?.tabs.count ?? 0)  expect [big], 1")
+                s.select("big")
+                s.send("openSelected:")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    MainActor.assumeIsolated {
+                        s.note("  big/: \(s.table?.numberOfRows ?? 0) items  expect 1500")
+                        s.window?.navigate(to: s.sandbox)
+                        Settings.archiveDoubleClick = .extract
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { MainActor.assumeIsolated { openZip(); wait(60) } }
+                    }
+                }
+                return
+            }
+            guard tries > 0 else { s.note("  !! not opened as a folder: \(s.names())"); Settings.archiveDoubleClick = savedDoubleClick; s.run([]); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { shownAsFolder(tries - 1) } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { MainActor.assumeIsolated { openZip(); shownAsFolder(100) } }
+        func finish() {
+            Settings.archiveDoubleClick = savedDoubleClick
+            s.note("  extracted: \(s.files())  expect big, big.zip")
+            s.run([])
+        }
         func wait(_ tries: Int) {
             if let window = NSApp.windows.first(where: { $0.isVisible && ($0.title.contains("%") || $0.title.contains("Подготовка")) }) {
                 s.note("  window: \(window.title)")
                 try? "\(window.windowNumber)".write(to: s.output.appendingPathComponent("tab-0"), atomically: true, encoding: .utf8)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { s.run([]) }   // lets the extraction finish
+                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { MainActor.assumeIsolated { finish() } }   // lets the extraction finish
                 return
             }
-            guard tries > 0 else { s.note("  (no progress window — too fast?)"); s.run([]); return }
+            guard tries > 0 else { s.note("  (no progress window — too fast?)"); finish(); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { wait(tries - 1) } }
         }
-        wait(60)
     }
 
     /// ⌘C then ⌘V as real key presses (through the window, like the keyboard), in the table and

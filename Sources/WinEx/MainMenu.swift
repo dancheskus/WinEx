@@ -70,8 +70,12 @@ enum MainMenu {
             item(L("Создать псевдоним"), #selector(FileListViewController.makeAlias(_:)), "a", [.command, .control]),
             item(L("Показать оригинал"), #selector(FileListViewController.showOriginal(_:)), ""),
             item(L("Показать содержимое пакета"), #selector(FileListViewController.showPackageContents(_:)), ""),
-            item(L("Сжать"), #selector(FileListViewController.compress(_:)), ""),
+            // (Its items go to whoever has the selection: a window's files, the desktop)
+            CompressionFormat.menuItem(target: nil),
             item(L("Распаковать"), #selector(FileListViewController.extractArchive(_:)), ""),
+            // (The title names the selected archive's folder; set when the menu is validated)
+            item(L("Распаковать в папку"), #selector(FileListViewController.extractArchiveIntoFolder(_:)), ""),
+            item(L("Распаковать в…"), #selector(FileListViewController.extractArchiveTo(_:)), ""),
             // AppKit fills it with the nearby iPhones and iPads; the folder shown gets the picture
             DeviceImport.mainMenuItem(),
             item(L("Найти"), #selector(ExplorerWindowController.focusSearchField(_:)), "f"),

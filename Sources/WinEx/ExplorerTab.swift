@@ -3,7 +3,13 @@ import Foundation
 /// One tab: a current folder plus its back/forward history.
 final class ExplorerTab {
     let id = UUID()
-    private(set) var url: URL
+    private(set) var url: URL {
+        // Somewhere else (Back to the folder too): unfiltered, as in Explorer
+        didSet { if Location(url) != Location(oldValue) { columnFilters = FileFilters() } }
+    }
+    /// The Details header's column filters of the place shown: kept while another tab is shown,
+    /// dropped when this tab goes elsewhere.
+    var columnFilters = FileFilters()
     private var backStack: [URL] = []
     private var forwardStack: [URL] = []
 
@@ -20,6 +26,8 @@ final class ExplorerTab {
     var canGoForward: Bool { !forwardStack.isEmpty }
     var canGoUp: Bool {
         if case .device(_, let path) = location { return !path.isEmpty }
+        // Inside an archive: up its folders, then out to the archive's folder
+        if case .archive = location { return true }
         return (url.isFileURL && url.path != "/") || Places.isServer(url)
     }
 
@@ -56,6 +64,11 @@ final class ExplorerTab {
 
     func goUp() {
         guard canGoUp else { return }
+        // (Out of an archive's top level: the archive selected in its folder)
+        if let up = ArchivePlace(url: url)?.up {
+            pendingSelection = [up.select]
+            return navigate(to: up.url)
+        }
         pendingSelection = [url]
         navigate(to: Self.parent(of: url))
     }

@@ -18,6 +18,9 @@ enum Location: Equatable {
     /// app's Documents.
     case device(String, path: String)
     case search(SearchRequest)
+    /// A folder inside an archive opened as a folder (the archive file, the path in it; "" is
+    /// its top level). See `ArchivePlace`.
+    case archive(URL, path: String)
 
     /// Tag locations use this URL scheme: `x-winex-tag://tag/<name>`.
     static let tagScheme = "x-winex-tag"
@@ -25,6 +28,8 @@ enum Location: Equatable {
     init(_ url: URL) {
         if url.scheme == Places.networkURL.scheme {
             self = .network
+        } else if let place = ArchivePlace(url: url) {
+            self = .archive(place.archive, path: place.path)
         } else if Places.listsShares(url), let server = Places.serverRoot(url) {
             self = .server(server)
         } else if url.scheme == Places.computerURL.scheme {
@@ -59,6 +64,7 @@ enum Location: Equatable {
         case .shared: Places.sharedURL
         case .device(let udid, let path): Places.deviceURL(udid, path: path)
         case .search(let request): request.url
+        case .archive(let archive, let path): ArchivePlace(archive: archive, path: path).url
         }
     }
 
@@ -72,6 +78,7 @@ enum Location: Equatable {
         case let (.device(x, p), .device(y, q)): x == y && p == q
         case let (.tag(x), .tag(y)): x == y
         case let (.server(x), .server(y)): x.scheme == y.scheme && Places.sameServer(x, y)
+        case let (.archive(x, p), .archive(y, q)): x.standardizedFileURL.path == y.standardizedFileURL.path && p == q
         default: false
         }
     }
@@ -89,7 +96,7 @@ enum Location: Equatable {
         switch self {
         case .folder(let url): url
         case .trash: Places.trashURL
-        case .tag, .network, .server, .computer, .recents, .shared, .device, .search: nil
+        case .tag, .network, .server, .computer, .recents, .shared, .device, .search, .archive: nil
         }
     }
 
@@ -114,6 +121,7 @@ enum Location: Equatable {
                 return MobileDevices.shared.device(udid)?.name ?? "iPhone"
             }
         case .search(let request): L("Поиск «%@»", request.text)
+        case .archive(let archive, let path): ArchivePlace(archive: archive, path: path).name
         }
     }
 
@@ -131,15 +139,22 @@ enum Location: Equatable {
             L("Результаты поиска «%@» ", request.text) + (request.wholeMac ? L("на всём Mac")
                 : request.subfolders ? L("в «%@»", request.folder?.displayName ?? "")
                 : L("в «%@», без вложенных папок", request.folder?.displayName ?? ""))
+        case .archive(let archive, let path): ArchivePlace(archive: archive, path: path).addressText
         case .folder, .trash: url.path
         }
+    }
+
+    /// Inside an archive: nothing in it can be changed.
+    var isArchive: Bool {
+        if case .archive = self { return true }
+        return false
     }
 
     /// Can be shown in a tab (files and apps are opened instead).
     var isBrowsable: Bool {
         switch self {
         case .folder(let url): url.isBrowsableDirectory
-        case .trash, .tag, .network, .server, .computer, .recents, .shared, .device, .search: true
+        case .trash, .tag, .network, .server, .computer, .recents, .shared, .device, .search, .archive: true
         }
     }
 
@@ -165,6 +180,9 @@ enum Location: Equatable {
             path.isEmpty ? NSImage(systemSymbolName: MobileDevices.shared.device(udid)?.symbol ?? "iphone", accessibilityDescription: nil)
                 : NSWorkspace.shared.icon(for: .folder)
         case .search: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+        // The archive's own icon at its top level, a folder's inside it
+        case .archive(let archive, let path):
+            path.isEmpty ? NSWorkspace.shared.icon(forFile: archive.path) : NSWorkspace.shared.icon(for: .folder)
         }
     }
 }

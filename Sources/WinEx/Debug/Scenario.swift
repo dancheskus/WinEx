@@ -142,7 +142,14 @@ final class Scenario {
     }
 
     func send(_ action: String) {
-        if !NSApp.sendAction(Selector((action)), to: nil, from: nil) { note("  (nobody handled \(action))") }
+        if NSApp.sendAction(Selector((action)), to: nil, from: nil) { return }
+        // (WinEx not frontmost — the user working in another app: no key window, so the
+        // scenario's own window's responder chain is asked directly)
+        if let window = self.window?.window,
+           (window.firstResponder?.tryToPerform(Selector((action)), with: nil) == true
+            || window.tryToPerform(Selector((action)), with: nil)
+            || window.windowController?.tryToPerform(Selector((action)), with: nil) == true) { return }
+        note("  (nobody handled \(action))")
     }
 
     /// Selects a row / icon by file name in the current view.

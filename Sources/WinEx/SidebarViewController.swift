@@ -67,7 +67,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outlineView.rowHeight = 30
         outlineView.dataSource = self
         outlineView.delegate = self
-        outlineView.registerForDraggedTypes([.fileURL, Self.favoriteType])
+        // (Files and files promised by their source — an archive's items, a browser's picture)
+        outlineView.registerForDraggedTypes(FileDrop.types + [Self.favoriteType])
         outlineView.setDraggingSourceOperationMask(.move, forLocal: true)
         // Out of WinEx (into the Dock, onto a Finder window): the place itself, never moved or
         // trashed — the Dock keeps it, Finder makes an alias
@@ -424,13 +425,25 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             return []
         }
         let urls = FileDrop.urls(info)
-        guard !urls.isEmpty else { return [] }
+        guard !urls.isEmpty else {
+            // Promised files (an archive's items, a picture from a browser): written into a folder
+            guard let target = promiseFolder(item, index) else { return [] }
+            return FileDrop.operation(for: info, into: target)
+        }
         // Between the favourites: pin the folders there
         if item as? Section === favorites, index >= 0 {
             return urls.allSatisfy(\.isBrowsableDirectory) ? .link : []
         }
         guard let target = item as? Item, index == NSOutlineViewDropOnItemIndex else { return [] }
         return operation(dropping: info, urls: urls, on: target)
+    }
+
+    /// The folder promised files dropped on `item` go into: a place that's a folder — not a tag,
+    /// the Trash, a command, or the gap between favourites.
+    private func promiseFolder(_ item: Any?, _ index: Int) -> URL? {
+        guard let target = item as? Item, index == NSOutlineViewDropOnItemIndex, target.tagColor == nil,
+              target.action == nil, !Places.isTrash(target.url), target.url.isFileURL, target.url.isBrowsableDirectory else { return nil }
+        return target.url
     }
 
     private func operation(dropping info: any NSDraggingInfo, urls: [URL], on target: Item) -> NSDragOperation {
@@ -451,6 +464,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             return true
         }
         let urls = FileDrop.urls(info)
+        if urls.isEmpty {
+            guard let target = promiseFolder(item, index) else { return false }
+            return FileDrop.perform(info, into: target)
+        }
         if item as? Section === favorites, index >= 0 {
             var position = favoritesIndex(forChild: index, of: favorites)
             for url in urls {

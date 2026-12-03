@@ -203,16 +203,16 @@ final class FileItem {
     /// Finder's lock on its icon.
     let isLocked: Bool
 
-    /// A non-file item (a network server): fixed name and icon, opened by URL.
-    init(virtual name: String, url: URL, icon: NSImage, kind: String) {
+    /// A non-file item (a network server, an archive's entry): fixed name and icon, opened by URL.
+    init(virtual name: String, url: URL, icon: NSImage, kind: String, isFolder: Bool = true, modified: Date? = nil, size: Int? = nil) {
         self.url = url
         self.name = name
-        isFolder = true
-        modified = nil
+        self.isFolder = isFolder
+        self.modified = modified
         created = nil
         added = nil
         typeDescription = kind
-        size = nil
+        self.size = size
         tagNames = []
         aliasTarget = nil
         hidesExtension = false

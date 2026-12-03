@@ -36,6 +36,8 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     private let previewPane = PreviewPane()
     private lazy var filesSplit = PreviewSplitView(files: fileList.view, pane: previewPane)
     private let statusLabel = NSTextField(labelWithString: "")
+    /// After the status: «Фильтр: Тип, Размер · Сбросить» while the list's column filters hide something.
+    private let filterStatus = FilterStatusView()
     /// The address bar's capsule (outlined in the accent colour while editing).
     private var addressCapsule = ToolbarCapsule(height: 32, views: [])
     private let breadcrumbs = BreadcrumbBar()
@@ -251,6 +253,8 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         statusLabel.textColor = .secondaryLabelColor
         let statusBar = NSView()
         statusBar.addSubview(statusLabel)
+        statusBar.addSubview(filterStatus)
+        filterStatus.onReset = { [weak self] in self?.fileList.resetFilters() }
         statusBar.addSubview(viewModeToggle)
         statusBar.addSubview(previewToggle)
 
@@ -262,7 +266,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         previewPane.onOpen = { [weak self] in self?.fileList.openSelected(nil) }
         filesSplit.isPaneShown = PreviewPane.isShownByDefault
         previewToggle.setSelected(filesSplit.isPaneShown, forSegment: 0)
-        for view in [tabBar, navBar, navStack, topSeparator, commandBar, splitView, bottomSeparator, statusBar, statusLabel, viewModeToggle, previewToggle, fileView] as [NSView] {
+        for view in [tabBar, navBar, navStack, topSeparator, commandBar, splitView, bottomSeparator, statusBar, statusLabel, filterStatus, viewModeToggle, previewToggle, fileView] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
         }
         content.addSubview(splitView)
@@ -325,6 +329,9 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             statusBar.heightAnchor.constraint(equalToConstant: 32),
             statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 14),
             statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            filterStatus.leadingAnchor.constraint(equalTo: statusLabel.trailingAnchor, constant: 16),
+            filterStatus.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            filterStatus.trailingAnchor.constraint(lessThanOrEqualTo: previewToggle.leadingAnchor, constant: -8),
             viewModeToggle.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -8),
             viewModeToggle.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             previewToggle.trailingAnchor.constraint(equalTo: viewModeToggle.leadingAnchor, constant: -8),
@@ -361,6 +368,13 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             case .sort: self?.fileList.makeSortMenu()
             case .group: self?.fileList.makeGroupMenu()
             case .view: self?.commandViewMenu()
+            default: nil
+            }
+        }
+        commandBar.contextualMenuProvider = { [weak self] command in self?.searchFilterMenu(command) }
+        commandBar.contextualAction = { [weak self] command in
+            switch command {
+            case .extractAll: self.map { (#selector(ExplorerWindowController.extractWholeArchive(_:)), $0) }
             default: nil
             }
         }
@@ -419,6 +433,15 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// Whether a command can act on what's shown and selected now.
     private func canPerform(_ command: BarCommand) -> Bool {
         let selected = fileList.hasSelection && fileList.location != .trash
+        // An opened archive is read-only (copying out and Quick Look extract what they need)
+        if fileList.isInArchive {
+            switch command {
+            case .cut, .paste, .rename, .duplicate, .share, .airDrop, .delete, .compress, .new, .newFolder,
+                 .copyPath, .addToFavorites, .terminal, .properties:
+                return false
+            default: break
+            }
+        }
         switch command {
         case .cut, .copy, .rename, .duplicate, .share, .delete, .compress, .quickLook: return selected
         case .paste: return FileClipboard.shared.canPaste && fileList.canCreateItems
@@ -435,6 +458,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         let onDevice: Bool
         if case .device = Location(selectedTab.url) { onDevice = true } else { onDevice = false }
         let shown = Settings.showCommandBar && !onDevice
+        commandBar.contextualCommands = ContextualCommand.commands(for: Location(selectedTab.url))
         commandBar.isHidden = !shown
         commandBarHeight.constant = shown ? CommandBar.height : 0
         viewCapsule?.isHidden = Settings.showCommandBar || onDevice
@@ -471,6 +495,52 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         applyAll.target = self
         applyAll.image = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: nil)
         return menu
+    }
+
+    /// «Дата изменения ▾», «Тип ▾», «Размер ▾» over search results: the values of the field's
+    /// filter expression, the current one checked (typed by hand too); a choice rewrites the
+    /// expression and searches again.
+    private func searchFilterMenu(_ command: ContextualCommand) -> NSMenu? {
+        guard command.isMenu else { return nil }
+        let text = searchField.stringValue
+        let menu = NSMenu()
+        for (index, choice) in command.choices.enumerated() {
+            let item = menu.addItem(withTitle: choice.title, action: #selector(chooseSearchFilter(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = SearchFilterPick(command: command, choice: choice)
+            item.state = command.isChecked(choice, in: text) ? .on : .off
+            // «Любой» apart from the values
+            if index == 0, command.choices.count > 1 { menu.addItem(.separator()) }
+        }
+        return menu
+    }
+
+    /// What a search filter menu item writes.
+    private final class SearchFilterPick: NSObject {
+        let command: ContextualCommand
+        let choice: ContextualCommand.Choice
+        init(command: ContextualCommand, choice: ContextualCommand.Choice) {
+            self.command = command
+            self.choice = choice
+        }
+    }
+
+    @objc private func chooseSearchFilter(_ sender: NSMenuItem) {
+        guard let pick = sender.representedObject as? SearchFilterPick else { return }
+        let text = pick.command.text(choosing: pick.choice, in: searchField.stringValue)
+        updateSearchFold(open: true)
+        searchField.stringValue = text
+        searchSettle?.cancel()
+        search(for: text)
+        updateSearchFold()
+    }
+
+    /// «Распаковать всё» inside an archive: the whole archive next to it, with the password
+    /// already given for it.
+    @objc func extractWholeArchive(_ sender: Any?) {
+        guard case .archive(let archive, _) = Location(selectedTab.url) else { return NSSound.beep() }
+        let browser = fileList.archiveBrowser ?? ArchiveBrowser.existing(for: archive)
+        FileCommands.extract(archive, password: browser?.password, window: window)
     }
 
     /// "…": the less frequent commands (those not on the bar itself).
@@ -656,8 +726,14 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             searchField.stringValue = ""
         }
         searchField.placeholderString = Settings.searchWholeMac ? L("Поиск на Mac") : L("Поиск: %@", searchFolder.displayName)
+        // No search inside an archive (its column filters work)
+        let inArchive = tab.location.isArchive
+        searchField.isEnabled = !inArchive
+        searchButton.isEnabled = !inArchive
+        if inArchive { searchField.placeholderString = L("Поиск в архиве недоступен") }
         updateSearchFold()
-        fileList.load(tab.url, select: tab.pendingSelection)
+        // (With the tab's own column filters: switching tabs keeps each one's)
+        fileList.load(tab.url, select: tab.pendingSelection, filters: tab.columnFilters)
         tab.pendingSelection = []
         updateCommandBarShown()
         updateViewModeControls()
@@ -667,6 +743,13 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         window?.title = tab.title
         sidebar.highlight(tab.url)
         tabBar.reload()
+        Self.forgetUnshownArchives()
+    }
+
+    /// Archives (their listings and passwords) no tab of any window shows any more are forgotten.
+    static func forgetUnshownArchives() {
+        let urls = AppDelegate.shared.windowControllers.flatMap { $0.tabs.map(\.url) }
+        ArchiveBrowser.keepOnly(ArchiveBrowser.archives(shownBy: urls))
     }
 
     @objc func connectToServer(_ sender: Any?) {
@@ -804,6 +887,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         tabs.remove(at: index)
         if index < selectedIndex || selectedIndex >= tabs.count { selectedIndex -= 1 }
         if wasSelected { showSelectedTab() } else { tabBar.reload() }
+        Self.forgetUnshownArchives()
     }
 
     func moveTab(from source: Int, to destination: Int) {
@@ -1007,6 +1091,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     @objc func cut(_ sender: Any?) { fileList.cut(sender) }
 
     @objc func focusSearchField(_ sender: Any?) {
+        guard searchField.isEnabled else { return NSSound.beep() }
         // (A hidden field can't take the focus: unfold it first)
         updateSearchFold(open: true)
         window?.makeFirstResponder(searchField)
@@ -1237,6 +1322,12 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         } else {
             path = (raw as NSString).expandingTildeInPath
         }
+        // A path through an archive («…/file.zip/folder»): that folder of it
+        if !path.isEmpty, !FileManager.default.fileExists(atPath: path) || ArchiveBrowser.canBrowse(URL(fileURLWithPath: path)),
+           let place = ArchivePlace.typed(path) {
+            window?.makeFirstResponder(fileList.focusView)
+            return navigate(to: place.url)
+        }
         guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else {
             NSSound.beep()
             return
@@ -1310,10 +1401,35 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             }
             return
         }
-        // An alias opens what it points to; a ZIP is extracted next to itself, like Finder
+        // Inside an archive: a folder of it is shown like any folder; a file of it is opened by its browser
+        if let place = ArchivePlace(url: url) {
+            if let browser = ArchiveBrowser.existing(for: place.archive), let index = browser.index, !index.isFolder(place.path) {
+                return browser.openFile(at: place.path, in: window)
+            }
+            switch target {
+            case .current: navigate(to: url)
+            case .newTab: addTab(url: url, select: false)
+            case .newWindow: AppDelegate.shared.openWindow(at: url)
+            }
+            return
+        }
+        // An alias opens what it points to. An archive opens as a folder (Settings ▸ Основные can
+        // make double-click extract it next to itself, like Finder; a new tab or window still
+        // shows it as a folder)
         let url = FileCommands.resolved(url)
-        if FileCommands.isZip(url), target == .current {
+        if ArchiveBrowser.opensAsFolder(url) || (target != .current && ArchiveBrowser.canBrowse(url)) {
+            return fileList(list, open: ArchivePlace(archive: url).url, in: target)
+        }
+        if FileCommands.canExtract(url), target == .current {
             FileCommands.extract(url)
+            return
+        }
+        // An ISO (CDR, IMG) is mounted and its volume shown, like a folder; a DMG stays the system's
+        if DiskImages.isMountable(url) {
+            DiskImages.mount(url) { [weak self] volume in
+                guard let self, let volume else { return }
+                self.fileList(list, open: volume, in: target)
+            }
             return
         }
         guard Location(url).isBrowsable else {
@@ -1329,8 +1445,27 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     /// "Показать в папке" for a search result: its folder, with it selected.
     func fileList(_ list: FileListViewController, reveal url: URL) {
+        // (An archive's item: its folder in the archive — the archive's own top, the folder it's in)
+        if let up = ArchivePlace(url: url)?.up {
+            selectedTab.pendingSelection = [up.select]
+            return navigate(to: up.url)
+        }
         selectedTab.pendingSelection = [url]
         navigate(to: url.deletingLastPathComponent())
+    }
+
+    /// An archive's password was cancelled: back where the user was (or, with nowhere to go back
+    /// to, the archive's folder with the archive selected).
+    func fileList(_ list: FileListViewController, didCancelArchive place: ArchivePlace) {
+        let tab = selectedTab
+        guard list.location == tab.location else { return }
+        if tab.canGoBack {
+            tab.goBack()
+        } else {
+            tab.pendingSelection = [place.archive]
+            tab.replace(with: place.archive.deletingLastPathComponent())
+        }
+        showSelectedTab()
     }
 
     func fileList(_ list: FileListViewController, browse package: URL) {
@@ -1349,8 +1484,14 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func fileList(_ list: FileListViewController, didUpdateStatus status: String) {
         statusLabel.stringValue = status
+        filterStatus.show(list.filters.summary)
         updateCommandBar()
         updatePreviewPane()
+    }
+
+    func fileList(_ list: FileListViewController, didChangeFilters filters: FileFilters) {
+        guard list.location == selectedTab.location else { return }
+        selectedTab.columnFilters = filters
     }
 
     func fileList(_ list: FileListViewController, didChangeViewMode mode: ViewMode) {
@@ -1422,6 +1563,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         customizer?.close()
         fileList.stopWatching()
         AppDelegate.shared.windowControllerDidClose(self)
+        Self.forgetUnshownArchives()
     }
 }
 

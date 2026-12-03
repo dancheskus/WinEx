@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DeviceImport.register()
         CloudProgress.shared.start()
         DockStacks.start()
+        // Files opened from archives by a WinEx that's gone (a crash): removed in the background
+        DispatchQueue.global(qos: .utility).async { ArchiveCache.removeStale() }
         // Logging out / restarting / shutting down (sent before the apps are asked to quit)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sessionEnding = true }
@@ -255,6 +257,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let front = frontExplorerWindow { WindowPlacement.remember(front) }
         // SSH folders are WinEx's alone: they go when it quits (and come back with a click)
         SSHMounter.unmountAll()
+        // What was extracted from archives (opened, Quick Look, copied) goes too
+        FileClipboard.shared.forgetArchiveItems()
+        ArchiveCache.removeSession()
         // Restarting into an update: the new version keeps the desktop, no Finder in between
         guard FinderReplacement.isApplied, !Updater.shared.isRelaunching else { return }
         // The session ending (log out, restart, shut down) with WinEx opening at login: Finder's
@@ -364,11 +369,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func showOrOpenWindow(at folder: URL, select: [URL] = []) {
         func key(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
         let wanted = key(folder)
+        // (A place in an archive: a tab showing that place)
+        let wantedPlace = ArchivePlace(url: folder)
         // The frontmost window showing it first
         let ordered = NSApp.orderedWindows.compactMap { window in windowControllers.first { $0.window === window } }
         let candidates = ordered + windowControllers.filter { controller in !ordered.contains { $0 === controller } }
         for controller in candidates {
-            guard let index = controller.tabs.firstIndex(where: { Location($0.url).directory.map(key) == wanted }) else { continue }
+            guard let index = controller.tabs.firstIndex(where: {
+                if let wantedPlace { return ArchivePlace(url: $0.url) == wantedPlace }
+                return Location($0.url).directory.map(key) == wanted
+            }) else { continue }
             controller.showTab(at: index, selecting: select)
             // Hidden (⌘H) or minimized: shown again
             if NSApp.isHidden { NSApp.unhide(nil) }
@@ -444,8 +454,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let mounted { self?.showOrOpenWindow(at: mounted) }
             }
         }
+        // A place inside an archive (a window's tab): shown in a window
+        if ArchivePlace(url: url) != nil { return showOrOpenWindow(at: url) }
         let url = FileCommands.resolved(url)
-        if FileCommands.isZip(url) { return FileCommands.extract(url) }
+        // An archive: as a folder, in a WinEx window (or extracted, as Settings ▸ Основные say)
+        if ArchiveBrowser.opensAsFolder(url) { return showOrOpenWindow(at: ArchivePlace(archive: url).url) }
+        if FileCommands.canExtract(url) { return FileCommands.extract(url) }
+        if DiskImages.isMountable(url) {
+            return DiskImages.mount(url) { [weak self] volume in
+                if let volume { self?.showOrOpenWindow(at: volume) }
+            }
+        }
         if url.isBrowsableDirectory { showOrOpenWindow(at: url) } else { NSWorkspace.shared.open(url) }
     }
 
