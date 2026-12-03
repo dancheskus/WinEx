@@ -142,7 +142,9 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         searchField.target = self
         searchField.action = #selector(searchChanged(_:))
         searchField.sendsSearchStringImmediately = true
-        searchField.recentsAutosaveName = "WinExRecentSearches"
+        // (Not in a scenario run: the system keeps the recents in the app's standard defaults, which
+        // the scenario copy shares with the user's WinEx — its searches would land in the user's history)
+        if !Self.isScenarioRun { searchField.recentsAutosaveName = "WinExRecentSearches" }
         searchField.maximumRecents = 10
         searchField.controlSize = .extraLarge
         searchField.delegate = self
@@ -1154,7 +1156,15 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     func debugPathEditMenu() -> NSMenu { pathEditMenu() }
     #endif
 
-    /// The magnifier's menu: where to search, what to match, recent searches.
+    private static var isScenarioRun: Bool {
+        #if DEBUG
+        Scenario.isRequested
+        #else
+        false
+        #endif
+    }
+
+    /// The magnifier's menu: where to search, what to match, filters, recent searches.
     private func searchOptionsMenu() -> NSMenu {
         let menu = NSMenu()
         func option(_ title: String, _ action: Selector, on: Bool) {
@@ -1169,6 +1179,17 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         menu.addItem(.sectionHeader(title: L("Что искать")))
         option(L("Имена и содержимое"), #selector(searchNamesAndContents(_:)), on: Settings.searchContents)
         option(L("Только имена"), #selector(searchNamesOnly(_:)), on: !Settings.searchContents)
+        // Filters, as Windows 7's search box: each writes its key into the field to type the value
+        menu.addItem(.sectionHeader(title: L("Фильтры")))
+        let keys: [(SearchSyntax.Key, String)] = [(.date, L("Дата изменения")), (.created, L("Дата создания")), (.kind, L("Тип")),
+                                                  (.ext, L("Расширение")), (.size, L("Размер"))]
+        for (key, title) in keys {
+            let item = menu.addItem(withTitle: title, action: #selector(insertSearchFilterKey(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = key.rawValue
+            item.toolTip = key.text + ":"
+            item.state = SearchSyntax.expressions(in: searchField.stringValue).contains { $0.key == key } ? .on : .off
+        }
         menu.addItem(.separator())
         addRecentSearches(to: menu)
         MenuStyle.decorate(menu)
@@ -1235,6 +1256,24 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
             menu.addItem(item)
         }
         menu.addItem(clear)
+    }
+
+    /// «Фильтры ▸ Расширение» and the like: `расширение:` at the end of the field (or the cursor
+    /// to the end of the one already there), to type the value; the search runs once it's typed.
+    @objc private func insertSearchFilterKey(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let key = SearchSyntax.Key(rawValue: raw) else { return }
+        updateSearchFold(open: true)
+        var text = searchField.stringValue
+        let existing = SearchSyntax.expressions(in: text).first { $0.key == key }
+        if existing == nil {
+            text = text.trimmingCharacters(in: .whitespaces)
+            text += (text.isEmpty ? "" : " ") + key.text + ":"
+            searchField.stringValue = text
+        }
+        window?.makeFirstResponder(searchField)
+        guard let editor = searchField.currentEditor() else { return }
+        let end = existing.map { NSRange($0.range, in: text).upperBound } ?? (text as NSString).length
+        editor.selectedRange = NSRange(location: end, length: 0)
     }
 
     @objc private func repeatSearch(_ sender: NSMenuItem) {

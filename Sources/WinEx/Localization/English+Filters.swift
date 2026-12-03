@@ -51,6 +51,7 @@ extension English {
         "Любая": "Any",
         "Любой": "Any",
         "Любое": "Any",
+        "Фильтры": "Filters",
         "Расширение": "Extension",
         "На этой неделе": "This Week",
         "В этом месяце": "This Month",

@@ -114,6 +114,17 @@ final class FilterCheckboxView: NSView {
     override func mouseEntered(with event: NSEvent) { hovered = true }
     override func mouseExited(with event: NSEvent) { hovered = false }
 
+    // The whole line is the checkbox: a click anywhere on it — right of the title too — flips it
+    // (the button itself only takes clicks on its box and title)
+    // (`point` is in the superview's coordinates)
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) { released(at: convert(event.locationInWindow, from: nil)) }
+
+    /// The mouse let go at `point` (own coordinates): flips it when still on the line.
+    func released(at point: NSPoint) { if bounds.contains(point) { flip() } }
+
     override func draw(_ dirtyRect: NSRect) {
         guard hovered || enclosingMenuItem?.isHighlighted == true else { return }
         NSColor.labelColor.withAlphaComponent(0.08).setFill()

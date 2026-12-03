@@ -67,6 +67,17 @@ struct ColumnFilterHeaderTests {
         #expect(toggled == [FileGrouping.Group(rank: 0, title: "Фильмы"), images])
         #expect(boxes.map(\.isChecked) == [false, true])
         #expect(resetItem.isEnabled)
+        // A click on the empty part of the line, right of the title, flips it too
+        let line = boxes[0]
+        let right = NSPoint(x: line.frame.maxX - 8, y: line.frame.midY)
+        #expect(line.hitTest(right) === line)
+        let before = line.isChecked
+        line.released(at: NSPoint(x: line.bounds.maxX - 8, y: line.bounds.midY))
+        #expect(line.isChecked != before)
+        line.released(at: NSPoint(x: line.bounds.maxX + 8, y: line.bounds.midY))  // let go off the line: nothing
+        #expect(line.isChecked != before)
+        line.flip()
+        toggled.removeLast(2)
         boxes[1].flip()  // Return on the highlighted line
         #expect(toggled.count == 3 && !boxes[1].isChecked)
         #expect(!resetItem.isEnabled)  // nothing checked any more
