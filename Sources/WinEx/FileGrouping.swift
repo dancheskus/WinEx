@@ -40,20 +40,116 @@ enum FileGrouping {
     static func tagGroup(_ name: String) -> Group { Group(rank: 0, title: name) }
     static var untaggedGroup: Group { Group(rank: 1, title: L("Без тегов")) }
 
-    /// Explorer's name ranges by the first letter: A–H, I–P, Q–Z, 0–9, then the rest (other
-    /// alphabets, symbols). Accents don't matter (É is in A–H).
-    static func nameGroup(_ name: String) -> Group {
-        let first = name.first.map { String($0).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
-        if let scalar = first?.unicodeScalars.first, first?.unicodeScalars.count == 1 {
-            switch scalar {
-            case "a"..."h": return Group(rank: 0, title: "A–H")
-            case "i"..."p": return Group(rank: 1, title: "I–P")
-            case "q"..."z": return Group(rank: 2, title: "Q–Z")
-            case "0"..."9": return Group(rank: 3, title: "0–9")
-            default: break
+    /// The column filter's name groups by the first character, as Explorer's alphabet index:
+    /// Latin A–H, I–P, Q–Z and Cyrillic А–Е, Ж–Н, О–Ф, Х–Я (the interface language's alphabet
+    /// first), one group for each of Greek, Armenian, Georgian, Hebrew, Arabic, Devanagari and Thai,
+    /// Japanese kana by gojūon rows (あ か さ … わ; hiragana and katakana together), CJK ideographs
+    /// together, Korean hangul by the syllable's first consonant (ㄱ ㄴ ㄷ … ㅎ), then digits of any
+    /// script and «Другие» (symbols, emoji, "_", ".", letters of other scripts).
+    /// Accents don't matter (É is in A–H, Ё in А–Е); ß, Æ, Ø, Ł… go with the letter they sort as,
+    /// Ukrainian, Belarusian, Serbian and Kazakh letters with the Russian letter they sort by.
+    static func nameGroup(_ name: String, cyrillicFirst: Bool = !Localization.isEnglish) -> Group {
+        guard let first = name.first else { return otherNameGroup }
+        // Decimal digits of any script (٣, ３…), not numbers like 一 or ½
+        if first.unicodeScalars.first?.properties.numericType == .decimal { return Group(rank: 90, title: "0–9") }
+        guard let scalar = String(first).precomposedStringWithCanonicalMapping.unicodeScalars.first else { return otherNameGroup }
+        let v = scalar.value
+        let latinBase = cyrillicFirst ? 10 : 0, cyrillicBase = cyrillicFirst ? 0 : 10
+
+        if let letter = latinLetter(scalar) {
+            switch letter {
+            case "a"..."h": return Group(rank: latinBase, title: "A–H")
+            case "i"..."p": return Group(rank: latinBase + 1, title: "I–P")
+            default: return Group(rank: latinBase + 2, title: "Q–Z")
             }
         }
-        return Group(rank: 4, title: L("Другие"))
+        if (0x0400...0x052F).contains(v) {
+            let letter = cyrillicLetter(scalar)
+            switch letter {
+            case "а"..."е": return Group(rank: cyrillicBase, title: "А–Е")
+            case "ж"..."н": return Group(rank: cyrillicBase + 1, title: "Ж–Н")
+            case "о"..."ф": return Group(rank: cyrillicBase + 2, title: "О–Ф")
+            default: return Group(rank: cyrillicBase + 3, title: "Х–Я")
+            }
+        }
+        let scripts: [(ClosedRange<UInt32>, Int, String)] = [
+            (0x0370...0x03FF, 20, L("Греческий")), (0x1F00...0x1FFF, 20, L("Греческий")),
+            (0x0530...0x058F, 21, L("Армянский")),
+            (0x10A0...0x10FF, 22, L("Грузинский")), (0x1C90...0x1CBF, 22, L("Грузинский")),
+            (0x0590...0x05FF, 23, L("Иврит")), (0xFB1D...0xFB4F, 23, L("Иврит")),
+            (0x0600...0x06FF, 24, L("Арабский")), (0x0750...0x077F, 24, L("Арабский")), (0x08A0...0x08FF, 24, L("Арабский")),
+            (0xFB50...0xFDFF, 24, L("Арабский")), (0xFE70...0xFEFF, 24, L("Арабский")),
+            (0x0900...0x097F, 25, L("Деванагари")),
+            (0x0E00...0x0E7F, 26, L("Тайский")),
+            (0x3400...0x4DBF, 40, L("Иероглифы")), (0x4E00...0x9FFF, 40, L("Иероглифы")),
+            (0xF900...0xFAFF, 40, L("Иероглифы")), (0x20000...0x3FFFF, 40, L("Иероглифы")),
+        ]
+        if let script = scripts.first(where: { $0.0.contains(v) }) { return Group(rank: script.1, title: script.2) }
+        if let row = kanaRow(scalar) { return Group(rank: 30 + row, title: String(kanaRows[row])) }
+        if let consonant = hangulConsonant(scalar) { return Group(rank: 50 + consonant, title: String(hangulConsonants[consonant])) }
+        return otherNameGroup
+    }
+
+    private static var otherNameGroup: Group { Group(rank: 99, title: L("Другие")) }
+
+    /// A Latin letter (fullwidth too) as the plain a–z it sorts with, nil for anything else.
+    private static func latinLetter(_ scalar: Unicode.Scalar) -> Character? {
+        var v = scalar.value
+        if (0xFF21...0xFF3A).contains(v) || (0xFF41...0xFF5A).contains(v) { v -= 0xFEE0 }  // Ａ → A
+        guard let plain = Unicode.Scalar(v), plain.properties.isAlphabetic,
+              v < 0x0250 || (0x1E00...0x1EFF).contains(v) else { return nil }
+        let lower = String(plain).lowercased()
+        // Letters that don't take apart into a letter and an accent
+        let special: [String: Character] = ["ß": "s", "æ": "a", "œ": "o", "ø": "o", "ł": "l", "đ": "d", "ð": "d",
+                                            "þ": "z", "ı": "i", "ħ": "h", "ŧ": "t", "ŋ": "n", "ĸ": "k", "ſ": "s"]
+        if let letter = lower.first.flatMap({ special[String($0)] }) { return letter }
+        let folded = lower.folding(options: [.diacriticInsensitive], locale: nil)
+        guard let letter = folded.first, ("a"..."z").contains(letter) else { return nil }
+        return letter
+    }
+
+    /// A Cyrillic letter as the Russian letter it sorts with (Ё → е, Ї → и, Ў → у, Қ → к…).
+    private static func cyrillicLetter(_ scalar: Unicode.Scalar) -> Character {
+        let lower = String(scalar).lowercased()
+        let special: [String: Character] = [
+            "ё": "е", "є": "е", "ґ": "г", "ѓ": "г", "ғ": "г", "і": "и", "ї": "и", "й": "й", "ў": "у", "ү": "у", "ұ": "у",
+            "ђ": "д", "ѕ": "з", "ј": "й", "љ": "л", "њ": "н", "ң": "н", "ћ": "т", "џ": "ч", "ә": "а", "қ": "к", "ө": "о", "һ": "х",
+        ]
+        if let letter = lower.first.flatMap({ special[String($0)] }) { return letter }
+        // (Other letters with marks — ӑ, ӧ… — as the letter under the mark)
+        return lower.folding(options: [.diacriticInsensitive], locale: nil).first ?? "я"
+    }
+
+    private static let kanaRows: [Character] = ["あ", "か", "さ", "た", "な", "は", "ま", "や", "ら", "わ"]
+
+    /// The gojūon row of a hiragana or katakana (half-width too) letter.
+    private static func kanaRow(_ scalar: Unicode.Scalar) -> Int? {
+        var v = scalar.value
+        if (0xFF66...0xFF9D).contains(v),
+           let full = String(scalar).applyingTransform(.fullwidthToHalfwidth, reverse: true)?.unicodeScalars.first {
+            v = full.value  // ｶ → カ
+        }
+        if (0x30F7...0x30FA).contains(v) { return 9 }  // ヷ ヸ ヹ ヺ
+        if (0x30A1...0x30F6).contains(v) { v -= 0x60 }  // katakana → hiragana
+        guard (0x3041...0x3096).contains(v) else { return nil }
+        // Where each row starts (ぁ か さ た な は ま ゃ ら ゎ); ゔ is a "u", ゕ ゖ small "ka" "ke"
+        if v == 0x3094 { return 0 }
+        if v >= 0x3095 { return 1 }
+        let starts: [UInt32] = [0x3041, 0x304B, 0x3055, 0x305F, 0x306A, 0x306F, 0x307E, 0x3083, 0x3089, 0x308E]
+        return starts.lastIndex { $0 <= v }
+    }
+
+    private static let hangulConsonants: [Character] = ["ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]
+
+    /// The first consonant of a hangul syllable (or a lone consonant jamo); doubled ones (ㄲ ㄸ ㅃ ㅆ ㅉ)
+    /// with their single one, as Korean indexes do.
+    private static func hangulConsonant(_ scalar: Unicode.Scalar) -> Int? {
+        let v = scalar.value
+        // The 19 initial consonants in syllable order → the 14 groups
+        let initials = [0, 0, 1, 2, 2, 3, 4, 5, 5, 6, 6, 7, 8, 8, 9, 10, 11, 12, 13]
+        if (0xAC00...0xD7A3).contains(v) { return initials[Int((v - 0xAC00) / 588)] }
+        let jamo = ["ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]
+        return jamo.firstIndex(of: String(scalar)).map { initials[$0] }
     }
 
     /// Finder's kinds (as its «Группировать по ▸ Тип»): broad ones — Word's .doc and .docx are both

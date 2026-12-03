@@ -37,16 +37,70 @@ struct FileFiltersTests {
     func names(_ items: [FileItem]) -> [String] { items.map(\.name) }
 
     @Test func nameRanges() {
-        #expect(FileGrouping.nameGroup("apple").title == "A–H")
-        #expect(FileGrouping.nameGroup("Émile").title == "A–H")
-        #expect(FileGrouping.nameGroup("Invoice").title == "I–P")
-        #expect(FileGrouping.nameGroup("zebra").title == "Q–Z")
-        #expect(FileGrouping.nameGroup("2024 отчёт").title == "0–9")
-        #expect(FileGrouping.nameGroup("Отчёт").title == "Другие")
-        #expect(FileGrouping.nameGroup("_tmp").title == "Другие")
-        #expect(FileGrouping.nameGroup("").title == "Другие")
-        let ranks = ["a", "j", "x", "1", "я"].map { FileGrouping.nameGroup($0).rank }
-        #expect(ranks == ranks.sorted())
+        func title(_ name: String) -> String { FileGrouping.nameGroup(name, cyrillicFirst: true).title }
+        // Latin, accents and letters that sort as another
+        #expect(title("apple") == "A–H")
+        #expect(title("Émile") == "A–H")
+        #expect(title("Æble") == "A–H")
+        #expect(title("Łódź") == "I–P")
+        #expect(title("Øresund") == "I–P")
+        #expect(title("Invoice") == "I–P")
+        #expect(title("zebra") == "Q–Z")
+        #expect(title("ßtraße") == "Q–Z")
+        #expect(title("Ｚｅｎ") == "Q–Z")
+        // Cyrillic: Russian, Ukrainian, Belarusian, Serbian, Kazakh letters
+        #expect(title("Ёлка") == "А–Е")
+        #expect(title("Єгипет") == "А–Е")
+        #expect(title("Ґанок") == "А–Е")
+        #expect(title("Жук") == "Ж–Н")
+        #expect(title("Йога") == "Ж–Н")
+        #expect(title("Їжак") == "Ж–Н")
+        #expect(title("Отчёт") == "О–Ф")
+        #expect(title("Ўлада") == "О–Ф")
+        #expect(title("Шапка") == "Х–Я")
+        #expect(title("Џеп") == "Х–Я")
+        #expect(title("Ябко") == "Х–Я")
+        // Other scripts
+        #expect(title("Αθήνα") == "Греческий")
+        #expect(title("שלום") == "Иврит")
+        #expect(title("مرحبا") == "Арабский")
+        #expect(title("Երևան") == "Армянский")
+        #expect(title("თბილისი") == "Грузинский")
+        #expect(title("नमस्ते") == "Деванагари")
+        #expect(title("ไทย") == "Тайский")
+        #expect(title("東京") == "Иероглифы")
+        #expect(title("一月") == "Иероглифы")
+        // Kana by rows, katakana and half-width with hiragana
+        #expect(title("あめ") == "あ")
+        #expect(title("カメラ") == "か")
+        #expect(title("ｶﾒﾗ") == "か")
+        #expect(title("ぞう") == "さ")
+        #expect(title("ポスト") == "は")
+        #expect(title("ヴァイオリン") == "あ")
+        #expect(title("ん") == "わ")
+        // Hangul by the first consonant, doubled with single
+        #expect(title("한국") == "ㅎ")
+        #expect(title("가방") == "ㄱ")
+        #expect(title("까치") == "ㄱ")
+        #expect(title("서울") == "ㅅ")
+        #expect(title("ㅂ") == "ㅂ")
+        // Digits of any script, the rest
+        #expect(title("2024 отчёт") == "0–9")
+        #expect(title("٣ أيام") == "0–9")
+        #expect(title("３月") == "0–9")
+        #expect(title("_tmp") == "Другие")
+        #expect(title(".hidden") == "Другие")
+        #expect(title("🎉 party") == "Другие")
+        #expect(title("") == "Другие")
+    }
+
+    @Test func nameGroupsComeInTheInterfaceLanguagesOrder() {
+        func order(_ cyrillicFirst: Bool) -> [String] {
+            ["1", "я", "a", "_", "z", "б", "あ", "한", "東", "Ω"].map { FileGrouping.nameGroup($0, cyrillicFirst: cyrillicFirst) }
+                .sorted { ($0.rank, $0.title) < ($1.rank, $1.title) }.map(\.title)
+        }
+        #expect(order(true) == ["А–Е", "Х–Я", "A–H", "Q–Z", "Греческий", "あ", "Иероглифы", "ㅎ", "0–9", "Другие"])
+        #expect(order(false) == ["A–H", "Q–Z", "А–Е", "Х–Я", "Греческий", "あ", "Иероглифы", "ㅎ", "0–9", "Другие"])
     }
 
     @Test func orWithinAColumnAndAcrossColumns() throws {

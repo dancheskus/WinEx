@@ -3,6 +3,14 @@
 /// a key must be in one file only (scripts/check-translations.py checks).
 extension English {
     static let filters: [String: String] = [
+        "Греческий": "Greek",
+        "Армянский": "Armenian",
+        "Грузинский": "Georgian",
+        "Иврит": "Hebrew",
+        "Арабский": "Arabic",
+        "Деванагари": "Devanagari",
+        "Тайский": "Thai",
+        "Иероглифы": "Ideographs",
         // Search filter keys and values as the filter buttons write them (SearchSyntax)
         "тип": "kind",
         "расширение": "ext",
