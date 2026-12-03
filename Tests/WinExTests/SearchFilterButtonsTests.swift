@@ -19,8 +19,8 @@ import Testing
 
     @Test func searchResultsGetTheFilterButtons() {
         let request = SearchRequest(text: "отчёт", folder: URL(fileURLWithPath: "/tmp"))
-        #expect(C.commands(for: .search(request)) == [.dateFilter, .kindFilter, .sizeFilter])
-        #expect(C.commands(for: Location(request.url)) == [.dateFilter, .kindFilter, .sizeFilter])
+        #expect(C.commands(for: .search(request)) == [.dateFilter, .createdFilter, .kindFilter, .extFilter, .sizeFilter])
+        #expect(C.commands(for: Location(request.url)) == [.dateFilter, .createdFilter, .kindFilter, .extFilter, .sizeFilter])
     }
 
     @Test func anArchiveGetsExtractAll() {
@@ -59,16 +59,52 @@ import Testing
                                                       "Гигантские (больше 4 ГБ)"])
         #expect(C.extractAll.choices.isEmpty)
         #expect(C.extractAll.isMenu == false)
-        #expect([C.dateFilter, .kindFilter, .sizeFilter].allSatisfy { $0.isMenu })
+        #expect([C.dateFilter, .createdFilter, .kindFilter, .extFilter, .sizeFilter].allSatisfy { $0.isMenu })
     }
 
     @Test func everyValueReadsBackAsItsFilter() {
-        for command in [C.dateFilter, .kindFilter, .sizeFilter] {
+        for command in [C.dateFilter, .createdFilter, .kindFilter, .sizeFilter] {
             for choice in command.choices {
                 let text = command.text(choosing: choice, in: "отчёт")
                 #expect(checked(command, in: text) == [choice.title], "\(command) \(choice.title)")
             }
         }
+    }
+
+    // MARK: Date created, extensions
+
+    @Test func dateCreatedWritesCreated() {
+        let text = C.createdFilter.text(choosing: C.Choice(title: "", value: SearchSyntax.DatePreset.today.text), in: "отчёт")
+        #expect(SearchSyntax.expressions(in: text).map(\.key) == [.created])
+        #expect(checked(.createdFilter, in: "created:today") == ["Сегодня"])
+        #expect(checked(.dateFilter, in: "created:today") == ["Любая"])
+    }
+
+    @Test func extensionsAreTheResultsMostFrequentFirstPlusTheCheckedOnes() {
+        let urls = ["a.pdf", "b.PDF", "c.docx", "d.txt", "e.txt", "f.txt", "noext"].map { URL(fileURLWithPath: "/tmp/" + $0) }
+        let list = C.extensionChoices(of: urls, checked: ["zip"])
+        #expect(list.map(\.name) == ["txt", "pdf", "docx", "zip"])
+        #expect(list.map(\.count) == [3, 2, 1, 0])
+        let titles = C.extFilter.choices(extensions: list).map(\.title)
+        #expect(titles == ["Любое", "txt (3)", "pdf (2)", "docx (1)", "zip"])
+        #expect(C.extensionChoices(of: urls, checked: [], limit: 2).map(\.name) == ["txt", "pdf"])
+    }
+
+    @Test func extensionsToggleOneByOne() {
+        func pick(_ value: String?, in text: String) -> String { C.extFilter.text(choosing: C.Choice(title: "", value: value), in: text) }
+        let one = pick("pdf", in: "отчёт")
+        #expect(C.checkedExtensions(in: one) == ["pdf"])
+        let two = pick("docx", in: one)
+        #expect(C.checkedExtensions(in: two) == ["pdf", "docx"])
+        #expect(SearchSyntax.parse(two).filters.extensions == ["pdf", "docx"])
+        #expect(C.checkedExtensions(in: pick("pdf", in: two)) == ["docx"])
+        #expect(C.checkedExtensions(in: pick(nil, in: two)).isEmpty)
+        #expect(SearchSyntax.parse(pick(nil, in: two)).words == ["отчёт"])
+        // Typed by hand: dots, capitals
+        #expect(C.checkedExtensions(in: "ext:.PDF,docx") == ["pdf", "docx"])
+        let menu = C.extFilter.choices(extensions: [(name: "pdf", count: 2), (name: "txt", count: 1)])
+        #expect(menu.filter { C.extFilter.isChecked($0, in: "ext:.PDF") }.map(\.title) == ["pdf (2)"])
+        #expect(menu.filter { C.extFilter.isChecked($0, in: "отчёт") }.map(\.title) == ["Любое"])
     }
 
     @Test func nothingFilteredChecksAny() {

@@ -497,22 +497,38 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         return menu
     }
 
-    /// «Дата изменения ▾», «Тип ▾», «Размер ▾» over search results: the values of the field's
+    /// «Дата изменения ▾», «Дата создания ▾», «Тип ▾», «Расширение ▾», «Размер ▾» over search
+    /// results: the values of the field's
     /// filter expression, the current one checked (typed by hand too); a choice rewrites the
     /// expression and searches again.
     private func searchFilterMenu(_ command: ContextualCommand) -> NSMenu? {
         guard command.isMenu else { return nil }
         let text = searchField.stringValue
         let menu = NSMenu()
-        for (index, choice) in command.choices.enumerated() {
+        let choices = command == .extFilter ? command.choices(extensions: extensionChoices(for: text)) : command.choices
+        for (index, choice) in choices.enumerated() {
             let item = menu.addItem(withTitle: choice.title, action: #selector(chooseSearchFilter(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = SearchFilterPick(command: command, choice: choice)
             item.state = command.isChecked(choice, in: text) ? .on : .off
             // «Любой» apart from the values
-            if index == 0, command.choices.count > 1 { menu.addItem(.separator()) }
+            if index == 0, choices.count > 1 { menu.addItem(.separator()) }
         }
         return menu
+    }
+
+    /// The files found by the search without its extension filter: kept when «Расширение ▾» opens
+    /// with none, so picking pdf still lists docx & co. to add (the results then show only pdf).
+    private var filesBeforeExtensionFilter: (search: String, urls: [URL])?
+
+    /// «Расширение ▾»'s list for the search `text`: the results' extensions — from before the
+    /// extension filter when known — and the checked ones.
+    private func extensionChoices(for text: String) -> [(name: String, count: Int)] {
+        let checked = ContextualCommand.checkedExtensions(in: text)
+        let base = SearchSyntax.setting(.ext, to: nil, in: text)
+        if checked.isEmpty { filesBeforeExtensionFilter = (base, fileList.listedFileURLs) }
+        let urls = filesBeforeExtensionFilter.flatMap { $0.search == base ? $0.urls : nil } ?? fileList.listedFileURLs
+        return ContextualCommand.extensionChoices(of: urls, checked: checked)
     }
 
     /// What a search filter menu item writes.

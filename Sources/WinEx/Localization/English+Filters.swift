@@ -50,6 +50,8 @@ extension English {
         // Search results' command bar buttons (ContextualCommand)
         "Любая": "Any",
         "Любой": "Any",
+        "Любое": "Any",
+        "Расширение": "Extension",
         "На этой неделе": "This Week",
         "В этом месяце": "This Month",
         "В этом году": "This Year",

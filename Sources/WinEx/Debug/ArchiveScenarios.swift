@@ -701,7 +701,7 @@ extension Scenarios {
         flow.step("search «ext:pdf» (filters only)") { type("ext:pdf") }
         flow.wait("results", until: { s.names() == ["a.pdf", "big.pdf"] }) { _ in
             s.note("  \(s.names()), \(s.window?.selectedTab.title ?? "?")  expect [a.pdf, big.pdf]")
-            s.note("  contextual commands: \(contextualTitles(s))  expect [Дата изменения, Тип, Размер]")
+            s.note("  contextual commands: \(contextualTitles(s))  expect [Дата изменения, Дата создания, Тип, Расширение, Размер]")
             picture(s, commandBar(s), "commandbar-search")
         }
         flow.step("«ext:pdf size:>1MB»") { type("ext:pdf size:>1MB") }
@@ -738,6 +738,27 @@ extension Scenarios {
                 }
                 done()
             }
+        }
+        // «Расширение ▾»: the results' extensions; picking one keeps the others to add
+        flow.step("«date:today» (everything here)") { type("date:today") }
+        flow.wait("results", until: { s.names().contains("a.pdf") && s.names().contains("d.txt") }) { _ in s.note("  \(s.names())") }
+        flow.custom("«Расширение ▾»: txt") { done in
+            barMenu(.extFilter, picture: "search-ext-menu") { menu in menu.items.first { $0.title.contains("txt (") } }(done)
+        }
+        flow.wait("only txt", until: { s.names() == ["d.txt", "e.txt"] }) { _ in
+            s.note("  field «\(field()?.stringValue ?? "")», \(s.names())  expect …расширение:txt, [d.txt, e.txt]")
+        }
+        flow.custom("«Расширение ▾» again: pdf added") { done in
+            barMenu(.extFilter, picture: "search-ext-menu-2") { menu in menu.items.first { $0.title.contains("pdf (") } }(done)
+        }
+        flow.wait("txt and pdf", until: { s.names() == ["a.pdf", "big.pdf", "d.txt", "e.txt"] }) { _ in
+            s.note("  field «\(field()?.stringValue ?? "")», \(s.names())  expect txt,pdf, [a.pdf, big.pdf, d.txt, e.txt]")
+        }
+        flow.custom("«Дата создания ▾»: Сегодня") { done in
+            barMenu(.createdFilter, picture: "search-created-menu") { menu in menu.items.first { $0.title.hasSuffix(L("Сегодня")) } }(done)
+        }
+        flow.wait("created today", until: { field()?.stringValue.contains(SearchSyntax.Key.created.text + ":") == true && s.names().count == 4 }) { _ in
+            s.note("  field «\(field()?.stringValue ?? "")», \(s.names())  expect создан:сегодня, same 4")
         }
         flow.step("«ext:pdf» again") { type("ext:pdf") }
         flow.wait("", until: { s.names() == ["a.pdf", "big.pdf"] })

@@ -78,6 +78,8 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         MainActor.assumeIsolated { directory.map(CloudProgress.shared.unfollow) }
     }
     private var allItems: [FileItem] = []
+    /// The files listed (not folders), column filters aside — «Расширение ▾» lists their extensions.
+    var listedFileURLs: [URL] { allItems.filter { !$0.isFolder }.map(\.url) }
     /// What's shown: `allItems` that pass the column filters.
     private var items: [FileItem] = []
     /// The Details header's column filters (they apply in every view); the tab's own, until it leaves the place.

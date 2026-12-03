@@ -167,16 +167,16 @@ enum CommandBarConfig {
 }
 
 /// A command the bar shows only where it means something, after the user's commands (as
-/// Explorer's search and archive commands): «Дата изменения ▾», «Тип ▾», «Размер ▾» over search
-/// results, «Распаковать всё» inside an archive. Not the user's to arrange — the customizer
+/// Explorer's search and archive commands): «Дата изменения ▾», «Дата создания ▾», «Тип ▾»,
+/// «Расширение ▾», «Размер ▾» over search results, «Распаковать всё» inside an archive. Not the user's to arrange — the customizer
 /// doesn't offer them and `CommandBarConfig` doesn't keep them.
 enum ContextualCommand: String, CaseIterable {
-    case dateFilter, kindFilter, sizeFilter, extractAll
+    case dateFilter, createdFilter, kindFilter, extFilter, sizeFilter, extractAll
 
     /// The ones `location` gets.
     static func commands(for location: Location?) -> [ContextualCommand] {
         switch location {
-        case .search: [.dateFilter, .kindFilter, .sizeFilter]
+        case .search: [.dateFilter, .createdFilter, .kindFilter, .extFilter, .sizeFilter]
         case .archive: [.extractAll]
         default: []
         }
@@ -185,7 +185,9 @@ enum ContextualCommand: String, CaseIterable {
     var title: String {
         switch self {
         case .dateFilter: L("Дата изменения")
+        case .createdFilter: L("Дата создания")
         case .kindFilter: L("Тип")
+        case .extFilter: L("Расширение")
         case .sizeFilter: L("Размер")
         case .extractAll: L("Распаковать всё")
         }
@@ -194,7 +196,9 @@ enum ContextualCommand: String, CaseIterable {
     var symbol: String {
         switch self {
         case .dateFilter: "calendar"
+        case .createdFilter: "calendar.badge.plus"
         case .kindFilter: "doc.text"
+        case .extFilter: "textformat.abc"
         case .sizeFilter: "ruler"
         case .extractAll: "archivebox"
         }
@@ -207,7 +211,9 @@ enum ContextualCommand: String, CaseIterable {
     var filterKey: SearchSyntax.Key? {
         switch self {
         case .dateFilter: .date
+        case .createdFilter: .created
         case .kindFilter: .kind
+        case .extFilter: .ext
         case .sizeFilter: .size
         case .extractAll: nil
         }
@@ -221,10 +227,17 @@ enum ContextualCommand: String, CaseIterable {
     }
 
     /// The menu's values, «Любая»/«Любой» first (empty for «Распаковать всё»).
-    var choices: [Choice] {
+    var choices: [Choice] { choices(extensions: []) }
+
+    /// The same; «Расширение ▾» lists `extensions` (the results' ones, most frequent first, with
+    /// how many there are).
+    func choices(extensions: [(name: String, count: Int)]) -> [Choice] {
         switch self {
-        case .dateFilter:
+        case .dateFilter, .createdFilter:
             [Choice(title: L("Любая"), value: nil)] + SearchSyntax.DatePreset.allCases.map { Choice(title: Self.title(of: $0), value: $0.text) }
+        case .extFilter:
+            [Choice(title: L("Любое"), value: nil)]
+                + extensions.map { Choice(title: $0.count > 0 ? "\($0.name) (\($0.count))" : $0.name, value: $0.name) }
         case .kindFilter:
             [Choice(title: L("Любой"), value: nil)] + SearchSyntax.Kind.allCases.map { Choice(title: Self.title(of: $0), value: $0.text) }
         case .sizeFilter:
@@ -242,7 +255,8 @@ enum ContextualCommand: String, CaseIterable {
         guard let value = choice.value else { return values.isEmpty }
         return values.contains { typed in
             switch self {
-            case .dateFilter: SearchSyntax.DatePreset.named(typed).map { $0.text == value } ?? false
+            case .dateFilter, .createdFilter: SearchSyntax.DatePreset.named(typed).map { $0.text == value } ?? false
+            case .extFilter: Self.extensions(in: typed).contains(value)
             case .kindFilter: typed.split(separator: ",").contains { SearchSyntax.Kind.named(String($0))?.text == value }
             case .sizeFilter: SearchSyntax.SizeGroup.named(typed).map { $0.text == value } ?? false
             case .extractAll: false
@@ -251,9 +265,35 @@ enum ContextualCommand: String, CaseIterable {
     }
 
     /// The search text after `choice` is picked: the key's expressions replaced by it (or removed).
+    /// «Расширение ▾» adds or removes one extension (`ext:pdf,docx`), «Любое» removes them all.
     func text(choosing choice: Choice, in text: String) -> String {
         guard let key = filterKey else { return text }
-        return SearchSyntax.setting(key, to: choice.value, in: text)
+        guard self == .extFilter, let value = choice.value else { return SearchSyntax.setting(key, to: choice.value, in: text) }
+        var chosen = Self.checkedExtensions(in: text)
+        if let index = chosen.firstIndex(of: value) { chosen.remove(at: index) } else { chosen.append(value) }
+        return SearchSyntax.setting(key, to: chosen.isEmpty ? nil : chosen.joined(separator: ","), in: text)
+    }
+
+    /// The extensions `text` filters by now (`ext:.PDF,docx` → pdf, docx).
+    static func checkedExtensions(in text: String) -> [String] {
+        let typed = SearchSyntax.expressions(in: text).filter { $0.key == .ext && $0.filter != nil }.flatMap { extensions(in: $0.value) }
+        return typed.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    private static func extensions(in value: String) -> [String] {
+        value.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).lowercased() }.filter { !$0.isEmpty }
+    }
+
+    /// «Расширение ▾»'s list: the extensions of `urls` (folders have none), most frequent first,
+    /// at most `limit`, then the checked ones not among them (with no count).
+    static func extensionChoices(of urls: [URL], checked: [String], limit: Int = 30) -> [(name: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for url in urls where !url.hasDirectoryPath {
+            let ext = url.pathExtension.lowercased()
+            if !ext.isEmpty { counts[ext, default: 0] += 1 }
+        }
+        let frequent = counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(limit).map { (name: $0.key, count: $0.value) }
+        return frequent + checked.filter { name in !frequent.contains { $0.name == name } }.map { (name: $0, count: 0) }
     }
 
     private static func title(of preset: SearchSyntax.DatePreset) -> String {
