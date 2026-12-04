@@ -188,6 +188,16 @@ final class DevicePageView: NSView {
         if device?.remembered == true { MobileDevices.shared.learnNamesFromFinder() }
     }
 
+    /// «Обновить» (⌘R): the device asked again, its details and the tab shown read anew (an app
+    /// list read as none while it was locked comes back); the other tabs at their next showing.
+    func refresh() {
+        guard udid != nil else { return }
+        MobileDevices.shared.refresh()
+        shownTabs = []
+        readDetails()
+        showTab()
+    }
+
     private var device: MobileDevices.Device? { udid.flatMap { MobileDevices.shared.device($0) } }
 
     private func updateHeader() {

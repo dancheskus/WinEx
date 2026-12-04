@@ -573,6 +573,12 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         }
         reloadAfterEditing = false
         if let completion { reloadCompletions.append(completion) }
+        if case .device = location {
+            // A device's page reads its own lists
+            devicePage.refresh()
+            finishReload()
+            return
+        }
         if location == .network {
             showNetworkServers()
             finishReload()
