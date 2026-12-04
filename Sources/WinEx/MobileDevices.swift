@@ -82,7 +82,7 @@ final class MobileDevices {
         browser.browseResultsChangedHandler = { results, _ in
             let addresses = Set(results.compactMap { result -> String? in
                 guard case let .service(name, _, _, _) = result.endpoint else { return nil }
-                return name.split(separator: "@").first.map { $0.lowercased() }
+                return MobileDeviceLink.Device.address(ofService: name)
             })
             DispatchQueue.main.async {
                 guard MobileDevices.shared.nearby != addresses else { return }
@@ -124,6 +124,7 @@ final class MobileDevices {
         let known = Dictionary(devices.map { ($0.udid, $0) }, uniquingKeysWith: { a, _ in a })
         let names = Self.knownNames
         let nearby = nearby
+        let advertised = Self.knownAddresses
         Self.queue.async {
             let listed: [MobileDeviceLink.Device]
             do { listed = try MobileDeviceLink.devices() } catch {
@@ -131,6 +132,9 @@ final class MobileDevices {
                 listed = []
             }
             var present: [Device] = []
+            // The addresses the devices advertise themselves by now: an asleep one is told by them
+            let seen = Dictionary(listed.compactMap { entry in entry.advertisedAddress.map { (entry.udid, $0) } },
+                                  uniquingKeysWith: { a, _ in a })
             for entry in listed {
                 if var device = known[entry.udid], !device.remembered {
                     device.wifi = entry.wifi
@@ -167,11 +171,16 @@ final class MobileDevices {
             // The ones Finder shows over Wi‑Fi while they're asleep or away
             let remembered = Self.finderWiFiDevices.filter { udid in !present.contains { $0.udid == udid } }
                 .filter { udid in
-                    guard let nearby, let address = MobileDeviceLink.wifiAddress(udid: udid) else { return true }
-                    return nearby.contains(address)
+                    guard let nearby else { return true }
+                    let addresses = Self.addresses(of: udid, paired: MobileDeviceLink.wifiAddress(udid: udid), seen: advertised)
+                    // Never seen it awake over Wi‑Fi: not told apart, listed
+                    return addresses.isEmpty || !nearby.isDisjoint(with: addresses)
                 }
                 .compactMap { Self.rememberedDevice($0, names: names) }
-            DispatchQueue.main.async { self.apply(present, remembered: remembered) }
+            DispatchQueue.main.async {
+                self.learnAddresses(seen)
+                self.apply(present, remembered: remembered)
+            }
         }
     }
 
@@ -219,6 +228,35 @@ final class MobileDevices {
     }
 
     private static let namesKey = "deviceNames"
+    private static let addressesKey = "deviceWiFiAddresses"
+    /// Addresses kept per device (one per Wi‑Fi network it was seen on, private ones differ).
+    private static let addressesKept = 8
+
+    /// The addresses each device was seen advertising itself by (the private ones), by UDID, newest first.
+    private static var knownAddresses: [String: [String]] {
+        AppDefaults.store.dictionary(forKey: addressesKey) as? [String: [String]] ?? [:]
+    }
+
+    /// The addresses a device may advertise itself by: the one it was paired with and the ones
+    /// WinEx saw it use (a private one per network: the paired one is never seen then).
+    nonisolated static func addresses(of udid: String, paired: String?, seen: [String: [String]]) -> Set<String> {
+        Set((paired.map { [$0] } ?? []) + (seen[udid] ?? []))
+    }
+
+    /// `known` with the addresses seen now put first, the oldest beyond `kept` dropped.
+    nonisolated static func merging(_ seen: [String: String], into known: [String: [String]], kept: Int) -> [String: [String]] {
+        var result = known
+        for (udid, address) in seen {
+            result[udid] = Array(([address] + (known[udid] ?? []).filter { $0 != address }).prefix(kept))
+        }
+        return result
+    }
+
+    private func learnAddresses(_ seen: [String: String]) {
+        let known = Self.knownAddresses
+        let merged = Self.merging(seen, into: known, kept: Self.addressesKept)
+        if merged != known { AppDefaults.store.set(merged, forKey: Self.addressesKey) }
+    }
     nonisolated private static let versionsKey = "deviceVersions"
 
     /// Device names WinEx has seen, by UDID.

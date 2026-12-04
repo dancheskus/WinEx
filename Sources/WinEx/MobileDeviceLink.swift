@@ -16,6 +16,15 @@ enum MobileDeviceLink {
         let id: Int
         let udid: String
         let wifi: Bool
+        /// Over Wi‑Fi: the address it advertises itself by now («c6:1b:b7:73:01:dd»), the private
+        /// one when «Частный адрес Wi‑Fi» is on (not the one in the pair record).
+        var advertisedAddress: String? = nil
+
+        /// The address part of an advertised name («<address>@<ip>-supportsRP-26._apple-mobdev2…»).
+        static func address(ofService name: String) -> String? {
+            guard let at = name.firstIndex(of: "@"), at > name.startIndex else { return nil }
+            return name[..<at].lowercased()
+        }
     }
 
     // MARK: - Sockets
@@ -131,7 +140,8 @@ enum MobileDeviceLink {
         for entry in list {
             guard let id = entry["DeviceID"] as? Int, let properties = entry["Properties"] as? [String: Any],
                   let udid = properties["SerialNumber"] as? String else { continue }
-            let device = Device(id: id, udid: udid, wifi: (properties["ConnectionType"] as? String) == "Network")
+            let device = Device(id: id, udid: udid, wifi: (properties["ConnectionType"] as? String) == "Network",
+                                advertisedAddress: (properties["EscapedFullServiceName"] as? String).flatMap(Device.address(ofService:)))
             if let known = byUDID[udid], !known.wifi { continue }
             byUDID[udid] = device
         }
@@ -171,7 +181,8 @@ enum MobileDeviceLink {
     }
 
     /// The device's Wi‑Fi address as it was paired («90:4c:c5:cd:0a:03»): the name it advertises
-    /// itself by over Wi‑Fi (`_apple-mobdev2._tcp`, «<address>@…»).
+    /// itself by over Wi‑Fi (`_apple-mobdev2._tcp`, «<address>@…»), unless «Частный адрес Wi‑Fi»
+    /// is on (then see `Device.advertisedAddress`).
     static func wifiAddress(udid: String) -> String? {
         guard let (_, reply) = try? mux(["MessageType": "ReadPairRecord", "PairRecordID": udid]),
               let data = reply["PairRecordData"] as? Data,
