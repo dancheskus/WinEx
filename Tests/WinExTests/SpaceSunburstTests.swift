@@ -164,3 +164,36 @@ struct SpaceBubbleTests {
         }
     }
 }
+
+struct SpaceBubbleSettleTests {
+    func bubbles(_ sizes: [(String, Int64)]) -> [SpaceBubble] {
+        let root = SpaceNode(name: "/r", kind: .folder, parent: nil)
+        for (name, size) in sizes {
+            let node = SpaceNode(name: name, kind: .folder, parent: nil)
+            node.size = size
+            root.adopt(node)
+        }
+        root.size = sizes.map(\.1).reduce(0, +)
+        return SpaceBubbleLayout.bubbles(for: SpaceTree.snapshot(root, depth: 1), system: 0)
+    }
+
+    @Test func aSmallChangeKeepsTheBubblesInPlace() {
+        let bounds = NSRect(x: 0, y: 0, width: 600, height: 400)
+        let placed = SpaceBubbleLayout.layout(bubbles([("a", 1000), ("b", 600), ("c", 590), ("d", 100)]), in: bounds)
+        // b and c swap places by size: still where they were
+        let next = bubbles([("a", 990), ("b", 588), ("c", 595), ("d", 101)])
+        let settled = SpaceBubbleLayout.settle(placed, to: next, in: bounds)
+        #expect(settled != nil)
+        for bubble in settled ?? [] {
+            let before = placed.first { $0.key == bubble.key }
+            #expect(before.map { $0.center == bubble.center } == true)
+        }
+    }
+
+    @Test func aNewItemOrABigChangeArrangesAfresh() {
+        let bounds = NSRect(x: 0, y: 0, width: 600, height: 400)
+        let placed = SpaceBubbleLayout.layout(bubbles([("a", 1000), ("b", 600)]), in: bounds)
+        #expect(SpaceBubbleLayout.settle(placed, to: bubbles([("a", 1000), ("b", 600), ("c", 300)]), in: bounds) == nil)
+        #expect(SpaceBubbleLayout.settle(placed, to: bubbles([("a", 1000), ("b", 200)]), in: bounds) == nil)
+    }
+}

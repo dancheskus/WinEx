@@ -12,6 +12,15 @@ struct SpaceBubble {
     var radius: CGFloat = 0
 
     var isFile: Bool { entry?.kind == .file }
+    /// The same bubble from one picture of the folder to the next.
+    var key: String {
+        switch role {
+        case .item: "item:" + (entry?.name ?? "")
+        case .other: "other"
+        case .system: "system"
+        case .free: "free"
+        }
+    }
 }
 
 enum SpaceBubbleLayout {
@@ -122,6 +131,32 @@ enum SpaceBubbleLayout {
         }
     }
 
+    /// The new figures in the old places: when the same bubbles are shown again with sizes that
+    /// moved a little (the disk changing, «Система» with it), each keeps its centre and only its
+    /// radius follows its size — nil when the set changed or a grown one would touch another or
+    /// the edge (then everything is placed afresh).
+    static func settle(_ placed: [SpaceBubble], to next: [SpaceBubble], in bounds: NSRect) -> [SpaceBubble]? {
+        guard !placed.isEmpty, placed.count == next.count else { return nil }
+        let old = Dictionary(placed.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        guard old.count == placed.count else { return nil }
+        var result: [SpaceBubble] = []
+        for bubble in next {
+            // A big change (a folder emptied, a large download) is worth a new arrangement
+            guard let before = old[bubble.key], before.size > 0,
+                  abs(Double(bubble.size) / Double(before.size) - 1) < 0.15 else { return nil }
+            var moved = bubble
+            moved.center = before.center
+            moved.radius = before.radius * CGFloat(sqrt(Double(bubble.size) / Double(before.size)))
+            result.append(moved)
+        }
+        let area = bounds.insetBy(dx: 6, dy: 6)
+        for (i, a) in result.enumerated() {
+            guard area.contains(NSRect(x: a.center.x - a.radius, y: a.center.y - a.radius, width: a.radius * 2, height: a.radius * 2)) else { return nil }
+            for b in result[(i + 1)...] where hypot(a.center.x - b.center.x, a.center.y - b.center.y) < a.radius + b.radius - 0.5 { return nil }
+        }
+        return result
+    }
+
     static func color(for bubble: SpaceBubble) -> NSColor {
         switch bubble.role {
         case .system: return NSColor.systemGray.withAlphaComponent(0.45)
@@ -172,12 +207,19 @@ final class SpaceBubbleView: NSView {
 
     /// Shows `entry`'s items. `transition`: entering or leaving a folder (not 0) fades the new picture in.
     func show(_ entry: SpaceEntry, system: Int64 = 0, transition: Int = 0) {
-        let hoveredID = hovered.flatMap { bubbles.indices.contains($0) ? bubbles[$0].entry?.id : nil }
+        let hoveredKey = hovered.flatMap { bubbles.indices.contains($0) ? bubbles[$0].key : nil }
+        let sameFolder = self.entry?.url.path == entry.url.path
         self.entry = entry
         self.system = system
         unplaced = SpaceBubbleLayout.bubbles(for: entry, system: system)
-        relayout()
-        hovered = hoveredID.flatMap { id in bubbles.firstIndex { $0.entry?.id == id } }
+        // The same folder again (its sizes moved): the bubbles stay where they are if they can
+        if transition == 0, sameFolder, laidOutFor == bounds.size,
+           let settled = SpaceBubbleLayout.settle(bubbles, to: unplaced, in: bounds) {
+            bubbles = settled
+        } else {
+            relayout()
+        }
+        hovered = hoveredKey.flatMap { key in bubbles.firstIndex { $0.key == key } }
         if transition != 0, let layer, window != nil {
             let fade = CATransition()
             fade.type = .fade
