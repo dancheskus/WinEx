@@ -83,12 +83,16 @@ enum ServerLook {
     /// A large picture (the popover, «Этот Mac»): the symbol in its colour on a rounded tile, or
     /// the emoji. Nil when the server has no icon of the user's (the system's picture stays).
     static func largeImage(of server: URL, size: CGFloat, always: Bool = false) -> NSImage? {
-        let look = look(of: server)
+        largeImage(look(of: server), defaultSymbol: defaultSymbol(for: server), size: size, always: always)
+    }
+
+    /// The same for any look (a favourite's too); `defaultSymbol` may be one of Finder's glyphs
+    /// (see `SidebarConfig.icon`).
+    static func largeImage(_ look: Look, defaultSymbol: String, size: CGFloat, always: Bool = false) -> NSImage? {
         guard always || look.hasIcon else { return nil }
         if let emoji = look.emoji { return emojiImage(emoji, size: size) }
         let color = look.color.flatMap(FileTags.color(forIndex:)) ?? .secondaryLabelColor
-        let symbol = NSImage(systemSymbolName: look.symbol ?? defaultSymbol(for: server), accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: size * 0.5, weight: .regular))
+        let symbol = SidebarConfig.icon(look.symbol ?? defaultSymbol, pointSize: size * 0.5)
         return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
             let tile = NSBezierPath(roundedRect: rect.insetBy(dx: size * 0.06, dy: size * 0.06), xRadius: size * 0.2, yRadius: size * 0.2)
             color.withAlphaComponent(0.16).setFill()
@@ -117,18 +121,52 @@ enum ServerLook {
     }
 }
 
-/// «Изменить иконку…» of a server, like Finder's «Настроить папку…»: the icon and name on top
-/// (the name can be changed there too), a row of colours, the grid of symbols (servers' first),
-/// «Очистить» and «Эмодзи». Every change shows at once.
+/// «Изменить иконку…» of a server or a favourite of the sidebar, like Finder's «Настроить
+/// папку…»: the icon and name on top (the name can be changed there too), a row of colours, the
+/// grid of symbols (servers' first, for a server), «Очистить» and «Эмодзи». Every change shows at once.
 final class ServerLookController: NSViewController, NSTextFieldDelegate {
+    /// What's being changed, and where its look is kept.
+    struct Subject {
+        let address: String
+        let originalName: String
+        let defaultSymbol: String
+        let isServer: Bool
+        let customName: () -> String?
+        let rename: (String) -> Void
+        let look: () -> ServerLook.Look
+        let setLook: (ServerLook.Look) -> Void
+
+        static func server(_ server: URL) -> Subject {
+            Subject(address: server.absoluteString, originalName: ServerLook.originalName(of: server),
+                    defaultSymbol: ServerLook.defaultSymbol(for: server), isServer: true,
+                    customName: { ServerLook.look(of: server).name },
+                    rename: { ServerLook.rename(server, to: $0) },
+                    look: { ServerLook.look(of: server) },
+                    setLook: { ServerLook.set($0, for: server) })
+        }
+
+        static func favorite(_ folder: URL) -> Subject {
+            Subject(address: folder.isFileURL ? folder.path : folder.absoluteString, originalName: SidebarConfig.originalTitle(of: folder),
+                    defaultSymbol: SidebarConfig.symbol(for: folder), isServer: false,
+                    customName: { SidebarConfig.favoriteNames[SidebarConfig.key(folder)] },
+                    rename: { SidebarConfig.renameFavorite(folder, to: $0) },
+                    look: { SidebarConfig.look(ofFavorite: folder) },
+                    setLook: { SidebarConfig.setLook($0, ofFavorite: folder) })
+        }
+    }
+
     static func show(for server: URL, relativeTo rect: NSRect, of view: NSView) {
+        show(.server(server), relativeTo: rect, of: view)
+    }
+
+    static func show(_ subject: Subject, relativeTo rect: NSRect, of view: NSView) {
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.contentViewController = ServerLookController(server: server)
+        popover.contentViewController = ServerLookController(subject: subject)
         popover.show(relativeTo: rect, of: view, preferredEdge: .maxX)
     }
 
-    private let server: URL
+    private let subject: Subject
     private let preview = PlainImageView()
     private let nameField = NSTextField()
     private let colorRow = NSStackView()
@@ -148,8 +186,8 @@ final class ServerLookController: NSViewController, NSTextFieldDelegate {
         ]),
     ] + FolderCustomizationController.symbolSections
 
-    init(server: URL) {
-        self.server = server
+    init(subject: Subject) {
+        self.subject = subject
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -161,15 +199,15 @@ final class ServerLookController: NSViewController, NSTextFieldDelegate {
         preview.heightAnchor.constraint(equalToConstant: 72).isActive = true
 
         // The name, edited right here (empty: the server's own again)
-        nameField.stringValue = ServerLook.look(of: server).name ?? ""
-        nameField.placeholderString = ServerLook.originalName(of: server)
+        nameField.stringValue = subject.customName() ?? ""
+        nameField.placeholderString = subject.originalName
         nameField.alignment = .center
         nameField.font = .systemFont(ofSize: 13, weight: .medium)
         nameField.bezelStyle = .roundedBezel
         nameField.delegate = self
-        nameField.toolTip = L("Имя в WinEx — на сервере ничего не меняется")
+        nameField.toolTip = subject.isServer ? L("Имя в WinEx — на сервере ничего не меняется") : L("Имя в боковой панели — сама папка не переименовывается")
         nameField.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        let address = NSTextField(labelWithString: server.absoluteString)
+        let address = NSTextField(labelWithString: subject.address)
         address.font = .systemFont(ofSize: 11)
         address.textColor = .secondaryLabelColor
         address.lineBreakMode = .byTruncatingMiddle
@@ -178,7 +216,8 @@ final class ServerLookController: NSViewController, NSTextFieldDelegate {
         colorRow.setHuggingPriority(.required, for: .horizontal)
         colorRow.alignment = .centerY
 
-        let grid = FolderCustomizationController.symbolGrid(Self.sections, target: self, action: #selector(pickSymbol(_:)))
+        let grid = FolderCustomizationController.symbolGrid(subject.isServer ? Self.sections : FolderCustomizationController.symbolSections,
+                                                            target: self, action: #selector(pickSymbol(_:)))
         self.grid = grid
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
@@ -242,8 +281,8 @@ final class ServerLookController: NSViewController, NSTextFieldDelegate {
     // MARK: Changes
 
     private var look: ServerLook.Look {
-        get { ServerLook.look(of: server) }
-        set { ServerLook.set(newValue, for: server); refresh() }
+        get { subject.look() }
+        set { subject.setLook(newValue); refresh() }
     }
 
     @objc private func pickSymbol(_ sender: NSButton) {
@@ -285,7 +324,7 @@ final class ServerLookController: NSViewController, NSTextFieldDelegate {
 
     func controlTextDidEndEditing(_ obj: Notification) {
         guard (obj.object as? NSTextField) === nameField else { return }
-        ServerLook.rename(server, to: nameField.stringValue)
+        subject.rename(nameField.stringValue)
         refresh()
     }
 
@@ -293,7 +332,7 @@ final class ServerLookController: NSViewController, NSTextFieldDelegate {
 
     private func refresh() {
         let look = look
-        preview.image = ServerLook.largeImage(of: server, size: 72, always: true)
+        preview.image = ServerLook.largeImage(look, defaultSymbol: subject.defaultSymbol, size: 72, always: true)
         clearButton?.isEnabled = look.hasIcon
         for case let button as NSButton in grid?.subviews ?? [] {
             button.contentTintColor = look.symbol == button.identifier?.rawValue ? .controlAccentColor : .secondaryLabelColor

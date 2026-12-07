@@ -96,6 +96,7 @@ enum MainMenu {
                 return alternate
             }(),
             .separator(),
+            item(L("Анализ места…"), #selector(FileListViewController.analyseSpace(_:)), "a", [.command, .option]),
             item(L("Свойства"), #selector(FileListViewController.showProperties(_:)), "i"),
             {
                 // Alt+Enter from Windows

@@ -153,6 +153,11 @@ enum Places {
         deleteForever(urls, emptying: true)
     }
 
+    /// Full Disk Access can't be asked for, only checked: the Trash is readable with it.
+    static var hasFullDiskAccess: Bool {
+        (try? FileManager.default.contentsOfDirectory(atPath: trashURL.path)) != nil
+    }
+
     /// Reading ~/.Trash needs Full Disk Access; this opens that pane of System Settings.
     static func openFullDiskAccessSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)

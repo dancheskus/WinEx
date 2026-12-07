@@ -4,7 +4,7 @@ import AppKit
 /// (`CommandBarConfig`); "…" is always there, last.
 enum BarCommand: String, CaseIterable {
     case new, newFolder, cut, copy, paste, rename, duplicate, share, airDrop, delete
-    case compress, copyPath, addToFavorites, terminal, quickLook, properties
+    case compress, copyPath, addToFavorites, terminal, quickLook, properties, analyseSpace
     case selectAll, selectNone, invertSelection, undo, redo
     case sort, group, view, preview, hiddenFiles, newTab, settings
 
@@ -27,6 +27,7 @@ enum BarCommand: String, CaseIterable {
         case .terminal: L("Открыть в терминале")
         case .quickLook: L("Быстрый просмотр")
         case .properties: L("Свойства")
+        case .analyseSpace: L("Анализ места")
         case .selectAll: L("Выделить всё")
         case .selectNone: L("Снять выделение")
         case .invertSelection: L("Обратить выделение")
@@ -58,6 +59,7 @@ enum BarCommand: String, CaseIterable {
         case .preview: L("Панель предпросмотра (⇧⌘P)")
         case .hiddenFiles: L("Показывать скрытые файлы (⇧⌘.)")
         case .newTab: L("Новая вкладка (⌘T)")
+        case .analyseSpace: L("Чем занято место в папке или на диске (⌥⌘A)")
         default: title
         }
     }
@@ -80,6 +82,7 @@ enum BarCommand: String, CaseIterable {
         case .terminal: "terminal"
         case .quickLook: "eye"
         case .properties: "info.circle"
+        case .analyseSpace: "chart.pie"
         case .selectAll: "checkmark.circle"
         case .selectNone: "circle"
         case .invertSelection: "circle.lefthalf.filled"

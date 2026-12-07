@@ -20,8 +20,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         let tagColor: Int?
         /// Removable disks and servers get an eject button.
         var ejectable = false
-        /// Entries that do something instead of navigating (AirDrop).
+        /// Entries that do something instead of navigating (AirDrop, a favourite on a share that
+        /// isn't mounted).
         var action: (() -> Void)?
+        /// A favourite on a share or disk not connected now: shown dimmed.
+        var unavailable = false
         var toolTip: String?
         var place: SidebarConfig.Place?
         /// A server's icon of the user's (an emoji, or a symbol) instead of `symbol`, and its colour.
@@ -47,7 +50,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// Room at the top for the window buttons (the sidebar runs under the title bar).
     var topInset: CGFloat = 0
 
-    private let outlineView = NSOutlineView()
+    private let outlineView = SidebarOutlineView()
     private var sections: [Section] = []
     /// Above the sections, without a heading (Finder's Recents and Shared).
     private var topItems: [Item] = []
@@ -74,6 +77,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         // trashed — the Dock keeps it, Finder makes an alias
         outlineView.setDraggingSourceOperationMask([.copy, .link, .generic], forLocal: false)
         outlineView.draggingDestinationFeedbackStyle = .sourceList
+        outlineView.onDragExit = { [weak self] in self?.outlineView.pinZone = nil }
         let menu = NSMenu()
         menu.delegate = self
         outlineView.menu = menu
@@ -118,12 +122,26 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
         // Favourites: the user's folders in the user's order (gone ones are skipped, not forgotten)
-        let standard = SidebarConfig.standardFavorites
+        // (Folders on network shares: their share's address noted while it's mounted)
+        SidebarConfig.noteShares(MountTable.networkMounts())
         let favorites: [Item] = SidebarConfig.favoritePaths.compactMap { path in
             let url = SidebarConfig.url(forKey: path)
-            guard !url.isFileURL || fm.fileExists(atPath: path) else { return nil }
-            let title = standard.first { SidebarConfig.key($0.url) == path }?.title ?? url.displayName
-            return Item(title: title, url: url, symbol: SidebarConfig.symbol(for: url))
+            let look = SidebarConfig.look(ofFavorite: url)
+            let item = Item(title: SidebarConfig.title(of: url), url: url, symbol: look.symbol ?? SidebarConfig.symbol(for: url))
+            item.image = look.emoji.map { ServerLook.emojiImage($0, size: 17 * 1.3) }
+            item.tint = look.color.flatMap(FileTags.color(forIndex:))
+            guard url.isFileURL, !fm.fileExists(atPath: path) else { return item }
+            // On a share or disk not connected now: still there, a click connects it (a folder
+            // that's gone from a disk that's there is skipped)
+            guard SidebarConfig.isOnMissingVolume(url) else { return nil }
+            item.unavailable = true
+            item.action = { [weak self] in self?.openUnavailable(url) }
+            if let remount = SidebarConfig.remount(of: url) {
+                item.toolTip = L("Не подключено — нажмите, чтобы подключиться к «%@»", Places.serverName(of: remount.server) ?? remount.server.absoluteString)
+            } else {
+                item.toolTip = L("Диск не подключён")
+            }
+            return item
         }
         // "Места", like Finder: iCloud Drive, disks and shares, AirDrop, the network, the Trash
         var places: [Item] = []
@@ -312,6 +330,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         if item.tagColor == nil { image.contentTintColor = tint(for: item) }
         let label = NSTextField(labelWithString: item.title)
         label.font = .systemFont(ofSize: 13)
+        if item.unavailable { label.textColor = .secondaryLabelColor }
         label.lineBreakMode = .byTruncatingTail
         cell.toolTip = item.toolTip
         for view in [image, label] {
@@ -358,6 +377,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// window isn't the active one.
     private func tint(for item: Item) -> NSColor {
         if let tint = item.tint { return tint }
+        if item.unavailable { return .tertiaryLabelColor }
         let active = view.window?.isKeyWindow ?? true
         let favourite = topItems.contains { $0 === item } || sections.first { $0.kind == .favorites }?.items.contains { $0 === item } == true
         return active && favourite ? .controlAccentColor : .secondaryLabelColor
@@ -414,6 +434,29 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo,
                      proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+        let operation = dropOperation(info, proposedItem: item, proposedChildIndex: index)
+        showPinZone(for: info, proposedItem: item, proposedChildIndex: index)
+        return operation
+    }
+
+    /// Folders dragged over the sidebar but not between the favourites (over a place, a folder
+    /// they'd go into): the favourites, where they'd be pinned, are lit up lightly.
+    private func showPinZone(for info: any NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) {
+        guard let favorites = favoritesSection else { return outlineView.pinZone = nil }
+        let reordering = info.draggingPasteboard.string(forType: Self.favoriteType) != nil
+        let urls = reordering ? [] : FileDrop.urls(info)
+        let pinnable = reordering || (!urls.isEmpty && urls.allSatisfy(\.isBrowsableDirectory))
+        // (Over the gap between favourites — or, reordering, over one of them — it's shown where they go)
+        let onZone = (item as? Section === favorites && index >= 0)
+            || (reordering && (item as? Item).map { target in favorites.items.contains { $0 === target } } == true)
+        guard pinnable, !onZone else { return outlineView.pinZone = nil }
+        let header = outlineView.row(forItem: favorites)
+        guard header >= 0 else { return outlineView.pinZone = nil }
+        let last = favorites.items.last.map { outlineView.row(forItem: $0) } ?? -1
+        outlineView.pinZone = outlineView.rect(ofRow: header).union(last >= 0 ? outlineView.rect(ofRow: last) : .zero)
+    }
+
+    private func dropOperation(_ info: any NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
         guard let favorites = favoritesSection else { return [] }
         // Reordering the favourites: only between them
         if info.draggingPasteboard.string(forType: Self.favoriteType) != nil {
@@ -458,6 +501,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     func outlineView(_ outlineView: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+        self.outlineView.pinZone = nil
         guard let favorites = favoritesSection else { return false }
         if let path = info.draggingPasteboard.string(forType: Self.favoriteType) {
             SidebarConfig.pin(SidebarConfig.url(forKey: path), at: favoritesIndex(forChild: index, of: favorites))
@@ -512,21 +556,31 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             if let openWith = OpenWithMenu.item(for: [item.url]) { menu.addItem(openWith) }
             OpenWithMenu.mainMenuItems(for: [item.url]).forEach(menu.addItem)
             if let terminal = TerminalLauncher.menuItem(for: [item.url]) { menu.addItem(terminal) }
+            if let analysis = SpaceAnalysisWindowController.menuItem(for: [item.url]) { menu.addItem(analysis) }
             if menu.items.count > 0 { menu.addItem(.separator()) }
         }
         switch section(of: item)?.kind {
         case .favorites:
+            // Only the entry is renamed, not the folder
+            add(L("Переименовать"), #selector(renameItem(_:)))
+            add(L("Изменить иконку…"), #selector(changeIcon(_:)))
+            if SidebarConfig.favoriteNames[SidebarConfig.key(item.url)] != nil {
+                add(L("Вернуть имя «%@»", menuName(SidebarConfig.originalTitle(of: item.url))), #selector(restoreName(_:)))
+            }
+            if SidebarConfig.look(ofFavorite: item.url).hasIcon { add(L("Вернуть стандартную иконку"), #selector(restoreIcon(_:))) }
+            menu.addItem(.separator())
             add(L("Убрать из боковой панели"), #selector(removeClicked(_:)))
         case .tags:
             add(L("Убрать из боковой панели"), #selector(removeClicked(_:)))
         case .places, nil:
             if item.place == .trash { add(L("Очистить Корзину…"), #selector(emptyTrash(_:))) }
             if item.isServer {
-                add(L("Переименовать"), #selector(renameServer(_:)))
-                add(L("Изменить иконку…"), #selector(changeServerIcon(_:)))
+                add(L("Переименовать"), #selector(renameItem(_:)))
+                add(L("Изменить иконку…"), #selector(changeIcon(_:)))
                 if ServerLook.look(of: item.url).name != nil {
-                    add(L("Вернуть имя «%@»", menuName(ServerLook.originalName(of: item.url))), #selector(restoreServerName(_:)))
+                    add(L("Вернуть имя «%@»", menuName(ServerLook.originalName(of: item.url))), #selector(restoreName(_:)))
                 }
+                if ServerLook.look(of: item.url).hasIcon { add(L("Вернуть стандартную иконку"), #selector(restoreIcon(_:))) }
                 menu.addItem(.separator())
             }
             if let place = item.place {
@@ -557,14 +611,47 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     @objc private func emptyTrash(_ sender: Any?) { Places.emptyTrash() }
 
-    // MARK: - A server's name and icon
+    // MARK: - A favourite on a share that isn't mounted
 
-    /// The server being renamed in its row.
+    /// Connects the share the favourite is on and opens the folder; says so when it can't
+    /// (the server's own error comes from the mounting; a disk that isn't there, a folder gone).
+    private func openUnavailable(_ url: URL) {
+        guard let remount = SidebarConfig.remount(of: url) else {
+            return unavailableAlert(L("«%@» на диске, который сейчас не подключён.", SidebarConfig.title(of: url)),
+                                    L("Подключите диск, и папка откроется."))
+        }
+        NetworkMounter.mount(remount.server) { [weak self] volume in
+            guard let volume else { return }  // (the error, if any, was shown)
+            let folder = remount.path.isEmpty ? volume : volume.appendingPathComponent(remount.path, isDirectory: true)
+            guard FileManager.default.fileExists(atPath: folder.path) else {
+                self?.unavailableAlert(L("Папка «%@» не найдена на сервере.", SidebarConfig.title(of: url)),
+                                       L("Возможно, её переименовали или удалили."))
+                return
+            }
+            self?.onSelect?(folder)
+        }
+    }
+
+    private func unavailableAlert(_ message: String, _ info: String) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = info
+        if let window = view.window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
+
+    // MARK: - A favourite's or a server's name, a server's icon
+
+    /// The favourite or server being renamed in its row.
     private var renaming: Item?
 
+    /// The entry's own name (a favourite's folder, a server's), which an empty name brings back.
+    private func originalName(of item: Item) -> String {
+        section(of: item)?.kind == .favorites ? SidebarConfig.originalTitle(of: item.url) : ServerLook.originalName(of: item.url)
+    }
+
     /// «Переименовать»: the name edited right in the row (Return keeps it, Esc leaves it; empty
-    /// brings back the server's own).
-    @objc private func renameServer(_ sender: Any?) {
+    /// brings back the entry's own).
+    @objc private func renameItem(_ sender: Any?) {
         guard let item = clickedItem else { return }
         let row = outlineView.row(forItem: item)
         guard row >= 0, let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView,
@@ -573,7 +660,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         field.isEditable = true
         field.isSelectable = true
         field.delegate = self
-        field.placeholderString = ServerLook.originalName(of: item.url)
+        field.placeholderString = originalName(of: item)
         view.window?.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
     }
@@ -591,20 +678,38 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         renaming = nil
         field.isEditable = false
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        ServerLook.rename(item.url, to: name == ServerLook.originalName(of: item.url) ? nil : name)
+        if section(of: item)?.kind == .favorites {
+            SidebarConfig.renameFavorite(item.url, to: name)
+        } else {
+            ServerLook.rename(item.url, to: name == originalName(of: item) ? nil : name)
+        }
         rebuild()
     }
 
-    @objc private func changeServerIcon(_ sender: Any?) {
+    @objc private func changeIcon(_ sender: Any?) {
         guard let item = clickedItem else { return }
         let row = outlineView.row(forItem: item)
         guard row >= 0 else { return }
-        ServerLookController.show(for: item.url, relativeTo: outlineView.rect(ofRow: row), of: outlineView)
+        let subject: ServerLookController.Subject = section(of: item)?.kind == .favorites ? .favorite(item.url) : .server(item.url)
+        ServerLookController.show(subject, relativeTo: outlineView.rect(ofRow: row), of: outlineView)
     }
 
-    @objc private func restoreServerName(_ sender: Any?) {
+    @objc private func restoreIcon(_ sender: Any?) {
         guard let item = clickedItem else { return }
-        ServerLook.rename(item.url, to: nil)
+        if section(of: item)?.kind == .favorites {
+            SidebarConfig.setLook(ServerLook.Look(), ofFavorite: item.url)
+        } else {
+            var look = ServerLook.look(of: item.url)
+            look.symbol = nil
+            look.emoji = nil
+            look.color = nil
+            ServerLook.set(look, for: item.url)
+        }
+    }
+
+    @objc private func restoreName(_ sender: Any?) {
+        guard let item = clickedItem else { return }
+        if section(of: item)?.kind == .favorites { SidebarConfig.renameFavorite(item.url, to: nil) } else { ServerLook.rename(item.url, to: nil) }
     }
 
     @objc private func customize(_ sender: Any?) {
@@ -619,6 +724,32 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             return
         }
         onSelect?(item.url)
+    }
+}
+
+/// The sidebar's list; it lights up the favourites lightly while folders that could be pinned
+/// there are dragged elsewhere over it (`pinZone`, set by the controller).
+final class SidebarOutlineView: NSOutlineView {
+    var pinZone: NSRect? {
+        didSet { if oldValue != pinZone { needsDisplay = true } }
+    }
+    var onDragExit: (() -> Void)?
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        super.draggingExited(sender)
+        onDragExit?()
+    }
+
+    override func drawBackground(inClipRect clipRect: NSRect) {
+        super.drawBackground(inClipRect: clipRect)
+        guard let zone = pinZone?.insetBy(dx: 4, dy: 1) else { return }
+        let path = NSBezierPath(roundedRect: zone, xRadius: 8, yRadius: 8)
+        NSColor.controlAccentColor.withAlphaComponent(0.07).setFill()
+        path.fill()
+        NSColor.controlAccentColor.withAlphaComponent(0.35).setStroke()
+        path.lineWidth = 1
+        path.setLineDash([4, 3], count: 2, phase: 0)
+        path.stroke()
     }
 }
 

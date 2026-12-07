@@ -365,9 +365,8 @@ final class SettingsWindowController: NSWindowController {
         loginApproveButton.isHidden = !LoginItem.needsApproval
     }
 
-    /// Full Disk Access can't be asked for, only checked: the Trash is readable with it.
     private func syncAccess() {
-        let granted = (try? FileManager.default.contentsOfDirectory(atPath: Places.trashURL.path)) != nil
+        let granted = Places.hasFullDiskAccess
         accessIcon.image = NSImage(systemSymbolName: granted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", accessibilityDescription: nil)
         accessIcon.contentTintColor = granted ? .systemGreen : .systemOrange
         accessTitle.stringValue = granted ? L("Выдан") : L("Не выдан")

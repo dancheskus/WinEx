@@ -420,6 +420,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         case .terminal: (#selector(FileListViewController.openInTerminal(_:)), fileList)
         case .quickLook: (#selector(FileListViewController.quickLook(_:)), fileList)
         case .properties: (#selector(FileListViewController.showProperties(_:)), fileList)
+        case .analyseSpace: (#selector(FileListViewController.analyseSpace(_:)), fileList)
         case .selectAll: (#selector(FileListViewController.selectAllItems(_:)), fileList)
         case .selectNone: (#selector(FileListViewController.selectNone(_:)), fileList)
         case .invertSelection: (#selector(FileListViewController.invertSelection(_:)), fileList)
@@ -450,6 +451,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         case .new, .newFolder: return fileList.canCreateItems
         case .copyPath, .addToFavorites, .terminal: return fileList.directory != nil || fileList.hasSelection
         case .selectNone: return fileList.hasSelection
+        case .analyseSpace: return fileList.spaceAnalysisTarget != nil
         default: return true
         }
     }
@@ -580,7 +582,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         let menu = NSMenu()
         menu.autoenablesItems = false
         let onBar = Set(CommandBarConfig.commands)
-        let sections: [[BarCommand]] = [[.compress, .addToFavorites, .copyPath], [.selectAll, .selectNone, .invertSelection], [.properties, .settings]]
+        let sections: [[BarCommand]] = [[.compress, .addToFavorites, .copyPath], [.selectAll, .selectNone, .invertSelection], [.properties, .analyseSpace, .settings]]
         for section in sections {
             let commands = section.filter { !onBar.contains($0) }
             guard !commands.isEmpty else { continue }

@@ -34,6 +34,22 @@
 				<string>dev.winex.settings</string>
 			</array>
 		</dict>
+		<dict>
+			<!-- Any file, never offered for opening (rank None): as the file viewer (NSFileViewer),
+			     WinEx is asked to "open" files it should reveal — AirDrop's «Показать в Finder»
+			     goes through CoreServicesUIAgent, which refuses an app that claims only folders
+			     (kLSAppDoesNotClaimTypeErr), so nothing opened at all -->
+			<key>CFBundleTypeName</key>
+			<string>Any Item</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
 	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>

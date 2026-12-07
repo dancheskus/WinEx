@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 
 /// "Этот Mac" — every drive with a bar of how full it is, like Explorer's "This PC".
 /// Capacities are read in the background (network volumes can be slow) whenever the view is shown
-/// and when drives come and go; nothing runs in between.
+/// and when drives come and go; while it's on screen, local drives are read again every few seconds
+/// so the bars follow files being added and deleted.
 @MainActor
 final class DrivesView: NSScrollView {
     struct Drive {
@@ -29,6 +30,8 @@ final class DrivesView: NSScrollView {
     private(set) var selected: Int? { didSet { tiles.enumerated().forEach { $0.element.isSelected = $0.offset == selected } } }
     private let observers = Observers()
     private var generation = 0
+    private var refreshTimer: Timer?
+    private var refreshing = false
 
     init() {
         super.init(frame: .zero)
@@ -46,9 +49,54 @@ final class DrivesView: NSScrollView {
             guard let self, !self.isHidden else { return }
             self.reload()
         }
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshLocalSizes() }
+        }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        refreshTimer = timer
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    deinit { refreshTimer?.invalidate() }
+
+    /// Free and total space as Finder counts it: with purgeable space (caches, iCloud copies).
+    /// Network volumes report 0 for that figure — then the plain free space.
+    nonisolated static func readSize(_ url: URL) -> (total: Int64?, free: Int64?) {
+        let values = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
+                                                       .volumeAvailableCapacityKey])
+        let important = values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
+        let free = important ?? values?.volumeAvailableCapacity.map(Int64.init)
+        return (values?.volumeTotalCapacity.map(Int64.init), free)
+    }
+
+    /// The bars of local drives again, while the view is on screen (network ones are left alone:
+    /// a server that went away would hold the read). A tile is redrawn only when its figures moved.
+    private func refreshLocalSizes() {
+        guard !refreshing, let window, window.isVisible, window.occlusionState.contains(.visible),
+              !isHiddenOrHasHiddenAncestor, !drives.isEmpty else { return }
+        let token = generation
+        let targets = drives.indices.filter { !drives[$0].network }.map { ($0, drives[$0].sizeURL) }
+        guard !targets.isEmpty else { return }
+        refreshing = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let sizes = targets.map { ($0.0, Self.readSize($0.1)) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.refreshing = false
+                    guard token == self.generation else { return }
+                    for (i, size) in sizes where self.drives.indices.contains(i) && self.tiles.indices.contains(i) {
+                        guard self.drives[i].total != size.total || self.drives[i].free != size.free else { continue }
+                        self.drives[i].total = size.total
+                        self.drives[i].free = size.free
+                        self.tiles[i].drive = self.drives[i]
+                    }
+                }
+            }
+        }
+    }
 
     var driveCount: Int { drives.count }
 
@@ -87,15 +135,7 @@ final class DrivesView: NSScrollView {
         let token = generation
         let urls = drives.map(\.sizeURL)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            // Free space as Finder counts it: with purgeable space (caches, iCloud copies). Network
-            // volumes report 0 for that figure — then the plain free space
-            let sizes = urls.map { url -> (Int64?, Int64?) in
-                let values = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
-                                                               .volumeAvailableCapacityKey])
-                let important = values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
-                let free = important ?? values?.volumeAvailableCapacity.map(Int64.init)
-                return (values?.volumeTotalCapacity.map(Int64.init), free)
-            }
+            let sizes = urls.map { Self.readSize($0) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, token == self.generation else { return }
@@ -196,6 +236,9 @@ final class DrivesView: NSScrollView {
             }
         }
         menu.addItem(.separator())
+        if !Places.isServer(drive.url) {
+            add(L("Анализ места…")) { SpaceAnalysisWindowController.show(for: drive.url) }
+        }
         // (A server's: those of the share its capacity comes from)
         add(L("Свойства")) { [weak self] in self?.onProperties?(drive.sizeURL) }
         return menu

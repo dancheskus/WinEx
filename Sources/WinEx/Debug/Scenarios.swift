@@ -38,6 +38,7 @@ enum Scenarios {
         "keyscolumns": keysColumns,
         "listboxes": listBoxes,
         "sidebar": sidebar,
+        "sidebarnames": sidebarNames,
         "recents": recents,
         "commandbar": commandBarScenario,
         "menuswitch": menuSwitch,
@@ -104,6 +105,9 @@ enum Scenarios {
         "foldersort": folderSort,
         "devicecontext": deviceContext,
         "archives": archives,
+        "space": space,
+        "spaceperf": spacePerf,
+        "lowspace": lowSpace,
         "iso": iso,
         "filters": filters,
     ]
@@ -2947,6 +2951,132 @@ enum Scenarios {
                 }
             }),
             (1.5, "unpin the sandbox folders", { [alpha, target].forEach(SidebarConfig.unpin) }),
+        ])
+    }
+
+    /// A favourite renamed in the sidebar and its own name brought back; the favourites lit up
+    /// while a folder is dragged over another place (photographed), not over their gap or for a
+    /// file; the address bar's folder steps draggable.
+    static func sidebarNames(_ s: Scenario) {
+        let base = s.makeFiles(["файл.txt"])
+        let alpha = base.appendingPathComponent("Альфа")
+        try? FileManager.default.createDirectory(at: alpha, withIntermediateDirectories: true)
+        s.window?.navigate(to: base)
+        NSApp.activate(ignoringOtherApps: true)
+        s.window?.window?.makeKeyAndOrderFront(nil)
+        func outline() -> SidebarOutlineView? {
+            s.findAll(SidebarOutlineView.self, in: s.window?.window?.contentView ?? NSView()).first
+        }
+        func sidebar() -> SidebarViewController? { outline()?.dataSource as? SidebarViewController }
+        func section(_ kind: SidebarViewController.Section.Kind) -> SidebarViewController.Section? {
+            guard let outline = outline() else { return nil }
+            return (0..<outline.numberOfRows).lazy.compactMap { outline.item(atRow: $0) as? SidebarViewController.Section }.first { $0.kind == kind }
+        }
+        func favorites() -> [String] { section(.favorites)?.items.map(\.title) ?? [] }
+        func validate(_ info: FakeDrag, on item: Any?, index: Int) -> String {
+            guard let outline = outline(), let sidebar = sidebar() else { return "no sidebar" }
+            let operation = sidebar.outlineView(outline, validateDrop: info, proposedItem: item, proposedChildIndex: index)
+            return "op \(operation.rawValue), zone \(outline.pinZone.map { "\(Int($0.minY))–\(Int($0.maxY))" } ?? "none")"
+        }
+        func snapshot(_ name: String) {
+            guard let view = outline()?.enclosingScrollView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: s.output.appendingPathComponent(name + ".png"))
+        }
+        s.run([
+            (1.0, "pin Альфа, rename it", {
+                SidebarConfig.pin(alpha)
+                SidebarConfig.renameFavorite(alpha, to: "  Проекты ")
+                s.note("  favourites end: \(favorites().suffix(1)), folder still \(FileManager.default.fileExists(atPath: alpha.path))  expect [Проекты], true")
+            }),
+            (0.3, "rename to its own name / empty", {
+                SidebarConfig.renameFavorite(alpha, to: "Альфа")
+                let a = SidebarConfig.favoriteNames[SidebarConfig.key(alpha)] ?? "nil"
+                SidebarConfig.renameFavorite(alpha, to: "X")
+                SidebarConfig.renameFavorite(alpha, to: " ")
+                s.note("  stored after own name: \(a), after empty: \(SidebarConfig.favoriteNames[SidebarConfig.key(alpha)] ?? "nil"); shown \(favorites().suffix(1))  expect nil, nil, [Альфа]")
+            }),
+            (0.3, "rename a standard folder, restore", {
+                let home = FileManager.default.homeDirectoryForCurrentUser
+                SidebarConfig.renameFavorite(home, to: "Дом")
+                let renamed = favorites().contains("Дом")
+                SidebarConfig.renameFavorite(home, to: nil)
+                s.note("  renamed shown \(renamed), restored \(favorites().contains(SidebarConfig.originalTitle(of: home)))  expect true, true")
+            }),
+            (0.3, "renamed then unpinned: the name is forgotten", {
+                SidebarConfig.renameFavorite(alpha, to: "Временно")
+                SidebarConfig.unpin(alpha)
+                SidebarConfig.pin(alpha)
+                s.note("  \(favorites().suffix(1))  expect [Альфа]")
+            }),
+            (0.3, "drag a folder over the Trash", {
+                let trash = section(.places)?.items.first { $0.place == .trash }
+                s.note("  \(validate(FakeDrag(urls: [alpha]), on: trash, index: -1))  expect op 2 (move), a zone")
+                snapshot("zone")
+            }),
+            (0.3, "over the favourites' gap", {
+                s.note("  \(validate(FakeDrag(urls: [alpha]), on: section(.favorites), index: 1))  expect op 4 (link), zone none")
+            }),
+            (0.3, "a file over the Trash", {
+                let trash = section(.places)?.items.first { $0.place == .trash }
+                s.note("  \(validate(FakeDrag(urls: [base.appendingPathComponent("файл.txt")]), on: trash, index: -1))  expect zone none")
+                snapshot("nozone")
+            }),
+            (0.3, "a favourite dragged over a place (reordering)", {
+                let trash = section(.places)?.items.first { $0.place == .trash }
+                s.note("  \(validate(FakeDrag(favorite: alpha.path), on: trash, index: -1))  expect op 0, a zone")
+                outline()?.draggingExited(nil)
+                s.note("  after exit: \(outline()?.pinZone == nil)  expect true")
+            }),
+            (0.3, "address bar steps", {
+                let crumbs = s.findAll(CrumbButton.self, in: s.window?.window?.contentView ?? NSView())
+                s.note("  draggable: \(crumbs.compactMap(\.dragURL).map(\.lastPathComponent).suffix(2))  expect […, \(base.lastPathComponent)]")
+            }),
+            (0.3, "unpin", { SidebarConfig.unpin(alpha) }),
+            (0.3, "a favourite on a share that isn't mounted", {
+                let away = URL(fileURLWithPath: "/Volumes/WinExНетТакого/Папка", isDirectory: true)
+                SidebarConfig.pin(away)
+                let volume = URL(fileURLWithPath: "/Volumes/WinExНетТакого", isDirectory: true)
+                SidebarConfig.noteShares([MountTable.Mount(volume: volume, isHidden: false, remount: URL(string: "smb://NAS._smb._tcp.local/Share"))])
+                NotificationCenter.default.post(name: SidebarConfig.didChange, object: nil)
+                let remount = SidebarConfig.remount(of: away)
+                let item = section(.favorites)?.items.first { $0.url.path == away.path }
+                s.note("  remount \(remount?.server.absoluteString ?? "nil") + \(remount?.path ?? "nil"); shown \(item != nil), unavailable \(item?.unavailable == true), tip \(item?.toolTip ?? "nil")")
+                s.note("  expect smb://NAS._smb._tcp.local/Share + Папка; shown true, unavailable true, tip …«NAS»")
+                snapshot("unavailable")
+                SidebarConfig.unpin(away)
+                s.note("  after unpin: \(SidebarConfig.remount(of: away) == nil)  expect true")
+            }),
+            (0.3, "a favourite's icon: a symbol and colour, an emoji, the usual one back", {
+                SidebarConfig.pin(alpha)
+                @MainActor func shown() -> String {
+                    guard let item = section(.favorites)?.items.first(where: { $0.url.path == alpha.path }) else { return "missing" }
+                    return "\(item.symbol), emoji \(item.image != nil), tint \(item.tint != nil)"
+                }
+                SidebarConfig.setLook(ServerLook.Look(symbol: "star.fill", color: 6), ofFavorite: alpha)
+                let a = shown()
+                SidebarConfig.setLook(ServerLook.Look(emoji: "🎮"), ofFavorite: alpha)
+                let b = shown()
+                SidebarConfig.setLook(ServerLook.Look(), ofFavorite: alpha)
+                s.note("  \(a) | \(b) | \(shown())  expect star.fill, tint true | emoji true | folder, emoji false, tint false")
+                // The popover's big picture for «Программы» (one of Finder's glyphs) and a folder in a colour
+                for (name, look, symbol) in [("icon-apps", ServerLook.Look(color: 4), "finder:SidebarApplicationsFolder"),
+                                             ("icon-folder", ServerLook.Look(color: 4), "folder")] {
+                    if let image = ServerLook.largeImage(look, defaultSymbol: symbol, size: 72, always: true),
+                       let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                        try? rep.representation(using: .png, properties: [:])?.write(to: s.output.appendingPathComponent(name + ".png"))
+                    }
+                }
+                SidebarConfig.setLook(ServerLook.Look(emoji: "🎮"), ofFavorite: alpha)
+                SidebarConfig.unpin(alpha)
+                s.note("  after unpin: \(SidebarConfig.look(ofFavorite: alpha).hasIcon)  expect false")
+            }),
+            (0.3, "a deleted folder on a disk that's there is skipped", {
+                let gone = base.appendingPathComponent("Нет")
+                SidebarConfig.pin(gone)
+                s.note("  shown \(section(.favorites)?.items.contains { $0.url == gone } == true)  expect false")
+                SidebarConfig.unpin(gone)
+            }),
         ])
     }
 

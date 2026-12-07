@@ -5,7 +5,9 @@ import AppKit
 ///  - a step opens that folder;
 ///  - "›" after a step lists its subfolders (the root's lists the drives) to jump sideways;
 ///  - when the path doesn't fit, the first steps fold into "…", which lists them;
-///  - a click on the empty part switches to typing a path (`onEdit`).
+///  - a click on the empty part switches to typing a path (`onEdit`);
+///  - a step that's a folder can be dragged out: onto the sidebar's favourites to pin it, into
+///    the Dock, into a folder (an alias there, never moved).
 final class BreadcrumbBar: NSView {
     struct Crumb {
         var title: String
@@ -190,6 +192,7 @@ final class BreadcrumbBar: NSView {
             let button = CrumbButton(text: crumb.title, font: font, tip: crumb.url.isFileURL ? crumb.url.path : crumb.title) { [weak self] _ in
                 self?.onNavigate?(crumb.url)
             }
+            if crumb.url.isFileURL, crumb.url.isBrowsableDirectory { button.dragURL = crumb.url }
             place(button, width: max(40, min(textWidth(crumb.title), available)))
             if crumb.folder != nil || crumb.archive != nil { place(chevron(after: crumb, current: crumbs[safe: n + 1]?.url), width: chevronWidth) }
         }
@@ -329,7 +332,7 @@ final class BreadcrumbBar: NSView {
 }
 
 /// One step, "›" or "…" of the breadcrumb bar: text or an icon, highlighted under the mouse.
-final class CrumbButton: NSView {
+final class CrumbButton: NSView, NSDraggingSource {
     private let text: String?
     private let icon: NSImage?
     private let font: NSFont
@@ -363,7 +366,59 @@ final class CrumbButton: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    override func mouseDown(with event: NSEvent) { action(self) }
+    override func mouseDown(with event: NSEvent) {
+        // (A folder's step acts on release: pressed and moved, it's dragged instead)
+        guard dragURL != nil else { return action(self) }
+        pressEvent = event
+    }
+
+    // MARK: Dragging a folder's step
+
+    /// The folder this step stands for, when it can be dragged out.
+    var dragURL: URL?
+    /// The press a click or a drag starts from.
+    private var pressEvent: NSEvent?
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let press = pressEvent, let url = dragURL else { return }
+        let start = press.locationInWindow, now = event.locationInWindow
+        guard hypot(now.x - start.x, now.y - start.y) > 4 else { return }
+        pressEvent = nil
+        hovering = false
+        // As a place of the sidebar is dragged: dropped into a folder it's an alias, never moved
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        item.setString("", forType: FileDrop.sidebarPlace)
+        let dragging = NSDraggingItem(pasteboardWriter: item)
+        dragging.setDraggingFrame(bounds, contents: snapshot())
+        beginDraggingSession(with: [dragging], event: press, source: self)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard pressEvent != nil else { return }
+        pressEvent = nil
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { action(self) }
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        // Pinned in the sidebar, an alias in a folder; out of WinEx (the Dock, Finder) as from its sidebar
+        context == .withinApplication ? [.link, .generic] : [.copy, .link, .generic]
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        DockStacks.dragEnded(session, at: screenPoint, operation: operation)
+    }
+
+    /// The step as it looks, highlighted, under the mouse while dragged.
+    private func snapshot() -> NSImage {
+        isOpen = true
+        defer { isOpen = false }
+        guard let bitmap = bitmapImageRepForCachingDisplay(in: bounds) else { return NSImage() }
+        cacheDisplay(in: bounds, to: bitmap)
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(bitmap)
+        return image
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         if hovering || isOpen {

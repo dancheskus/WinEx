@@ -31,6 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DeviceImport.register()
         CloudProgress.shared.start()
         DockStacks.start()
+        // The shares pinned favourites are on, noted while mounted: with no window open as well
+        // (a favourite on a share not mounted later connects it, see the sidebar)
+        SidebarConfig.noteShares(MountTable.networkMounts())
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { SidebarConfig.noteShares(MountTable.networkMounts()) }
+        }
         // Files opened from archives by a WinEx that's gone (a crash): removed in the background
         DispatchQueue.global(qos: .utility).async { ArchiveCache.removeStale() }
         // Logging out / restarting / shutting down (sent before the apps are asked to quit)
@@ -50,11 +56,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             GlobalHotKey.shared.apply()
             Updater.shared.startAutomaticChecks()
             DesktopSnapshots.startSchedule()
+            LowSpacePopup.shared.start()
         }
         #else
         GlobalHotKey.shared.apply()
         Updater.shared.startAutomaticChecks()
         DesktopSnapshots.startSchedule()
+        LowSpacePopup.shared.start()
         #endif
         // Tags already on files join the sidebar's list (one quick Spotlight query)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { TagLibrary.discover() }

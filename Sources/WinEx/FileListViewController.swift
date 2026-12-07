@@ -1569,6 +1569,21 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         return collectionView.item(at: groups.indexPath(for: index))?.imageView
     }
 
+    /// The folder «Анализ места…» (⌥⌘A, the command bar) works on: the one selected folder, else
+    /// the folder shown.
+    var spaceAnalysisTarget: URL? {
+        if isInArchive { return nil }
+        let selected = targetURLs
+        if selected.count == 1, let url = selected.first, SpaceAnalysisWindowController.canAnalyse(url) { return url }
+        guard let directory, SpaceAnalysisWindowController.canAnalyse(directory) else { return nil }
+        return directory
+    }
+
+    @objc func analyseSpace(_ sender: Any?) {
+        guard let url = spaceAnalysisTarget else { return NSSound.beep() }
+        SpaceAnalysisWindowController.show(for: url)
+    }
+
     /// ⌘I / ⌥↩ / context menu: the selection, or the folder itself when nothing is selected.
     @objc func showProperties(_ sender: Any?) {
         if refusedInArchive(explain: false) { return }
@@ -1728,6 +1743,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
              #selector(duplicate(_:)), #selector(compress(_:)), #selector(makeAlias(_:)):
             return !targetRows.isEmpty
         case #selector(showOriginal(_:)): return targetURLs.contains(where: FileCommands.isAlias)
+        case #selector(analyseSpace(_:)): return spaceAnalysisTarget != nil
         case #selector(showPackageContents(_:)): return targetURLs.contains(where: FileCommands.isPackage)
         case #selector(extractArchive(_:)), #selector(extractArchiveTo(_:)): return targetURLs.contains(where: FileCommands.canExtract)
         case #selector(extractArchiveIntoFolder(_:)): return FileCommands.validateExtractIntoFolder(menuItem, for: targetURLs)
@@ -1852,6 +1868,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             add(L("Копировать путь к папке"), #selector(copyPath(_:)))
             if let directory, let terminal = TerminalLauncher.menuItem(for: [directory]) { menu.addItem(terminal) }
             if let directory { OpenWithMenu.mainMenuItems(for: [directory]).forEach(menu.addItem) }
+            if let directory, let analysis = SpaceAnalysisWindowController.menuItem(for: [directory]) { menu.addItem(analysis) }
             add(L("Свойства"), #selector(showProperties(_:)))
             // Like Finder: «Новая папка» and «Вставить» first (paste only when there's something to paste)
             if directory != nil {
