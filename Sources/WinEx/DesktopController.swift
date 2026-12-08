@@ -1845,7 +1845,8 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
     @objc func paste(_ sender: Any?) { FileClipboard.shared.paste(into: desktopURL) }
 
     @objc func renameSelected(_ sender: Any?) {
-        guard renameField == nil else { return }   // F2 again while renaming: keeps renaming
+        // F2 again while renaming: keeps renaming, the selection goes round (name, whole name, extension)
+        if renameField != nil { InlineRename.cycleSelection(in: window); return }
         let files = selection.sorted().filter { !isVolume($0) }
         guard files.count > 1 else {
             if let i = files.first { beginRename(i) }
@@ -2821,7 +2822,7 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
         field.delegate = self
         addSubview(field)
         renameField = field
-        InlineRename.began(field)
+        InlineRename.began(field, isFolder: item.isFolder)
         renameLabel = labelRect(index)
         fitRenameField()
         renamingName = item.url.lastPathComponent

@@ -496,6 +496,21 @@ enum FileOps {
         return NSRange(location: 0, length: ns.length - (ext as NSString).length - 1)
     }
 
+    /// F2 pressed again while renaming: from the name without extension to the whole name, from it
+    /// to the extension alone (without the dot), from that (or anything else) back to the name.
+    /// Without an extension (or for a folder) it's the whole name each time.
+    static func nextRenameSelection(after current: NSRange, in name: String, isFolder: Bool) -> NSRange {
+        let whole = NSRange(location: 0, length: (name as NSString).length)
+        let base = baseNameRange(of: name, isFolder: isFolder)
+        guard base != whole else { return whole }
+        let ext = NSRange(location: base.length + 1, length: whole.length - base.length - 1)
+        switch current {
+        case base: return whole
+        case whole: return ext
+        default: return base
+        }
+    }
+
     /// The new name typed for `url`: a file shown without its (hidden) extension keeps it — the name
     /// typed gets it back unless it ends with it already.
     static func fullName(_ typed: String, renaming url: URL) -> String {

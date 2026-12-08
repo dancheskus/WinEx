@@ -36,6 +36,19 @@ struct NamingTests {
         #expect(FileOps.baseNameRange(of: "README", isFolder: false) == NSRange(location: 0, length: 6))
     }
 
+    @Test func f2AgainGoesRoundTheNameParts() {
+        let name = "report.final.docx"
+        let base = NSRange(location: 0, length: 12), whole = NSRange(location: 0, length: 17), ext = NSRange(location: 13, length: 4)
+        #expect(FileOps.nextRenameSelection(after: base, in: name, isFolder: false) == whole)
+        #expect(FileOps.nextRenameSelection(after: whole, in: name, isFolder: false) == ext)
+        #expect(FileOps.nextRenameSelection(after: ext, in: name, isFolder: false) == base)
+        // A caret somewhere (typed, clicked): back to the name
+        #expect(FileOps.nextRenameSelection(after: NSRange(location: 3, length: 0), in: name, isFolder: false) == base)
+        // No extension to select apart: the whole name each time
+        #expect(FileOps.nextRenameSelection(after: whole, in: name, isFolder: true) == whole)
+        #expect(FileOps.nextRenameSelection(after: NSRange(location: 0, length: 6), in: "README", isFolder: false) == NSRange(location: 0, length: 6))
+    }
+
     @Test(arguments: [(1, "элемент"), (2, "элемента"), (5, "элементов"), (11, "элементов"), (21, "элемент"), (104, "элемента"), (112, "элементов")])
     func russianPlural(_ n: Int, _ expected: String) {
         #expect(plural(n, "элемент", "элемента", "элементов") == expected)

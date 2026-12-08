@@ -546,6 +546,14 @@ final class FileGridItem: NSCollectionViewItem, NSTextFieldDelegate {
         return NSRect(x: ((bounds.width - size.width) / 2).rounded(), y: top - size.height, width: size.width, height: size.height)
     }
 
+    /// A point of the item's view is on its name: the lines as drawn in icon views (the text
+    /// field there is hidden and only placed when renaming, so its frame may be anywhere — after
+    /// «Показать в WinEx» it sat under the name and slow clicks missed it), the field otherwise.
+    func nameContains(_ point: NSPoint) -> Bool {
+        if mode.isHorizontalItem { return nameField.convert(nameField.bounds, to: view).contains(point) }
+        return itemView.lineRects.contains { $0.insetBy(dx: -5, dy: -1).contains(point) }
+    }
+
     func beginRename(onCommit: @escaping (String) -> Void) {
         onRename = onCommit
         nameField.stringValue = plainName  // without the tag dots
@@ -569,7 +577,7 @@ final class FileGridItem: NSCollectionViewItem, NSTextFieldDelegate {
         view.wantsLayer = true
         view.layer?.zPosition = 10
         view.window?.makeFirstResponder(nameField)
-        InlineRename.began(nameField)
+        InlineRename.began(nameField, isFolder: isFolder)
         nameField.currentEditor()?.selectedRange = FileOps.baseNameRange(of: originalName, isFolder: isFolder)
     }
 
@@ -916,8 +924,7 @@ final class FileCollectionView: NSCollectionView {
 
         // Slow click on the label of the item that was already the only selected one → rename
         if SlowClickRename.isPlainClick(event), selectedIndexes == IndexSet(integer: index),
-           let label = (item(at: groups.indexPath(for: index)) as? FileGridItem)?.textField,
-           label.convert(label.bounds, to: self).contains(point) {
+           let item = item(at: groups.indexPath(for: index)) as? FileGridItem, item.nameContains(convert(point, to: item.view)) {
             slowClickCandidate = true
         }
         mouseDownIndex = index
@@ -1205,7 +1212,24 @@ enum InlineRename {
     /// Name fields being edited (files, the desktop, zone titles).
     nonisolated(unsafe) private static let active = NSHashTable<NSTextField>.weakObjects()
 
-    static func began(_ field: NSTextField) { active.add(field) }
+    /// Fields renaming a folder: its name has no extension to select apart.
+    nonisolated(unsafe) private static let folders = NSHashTable<NSTextField>.weakObjects()
+
+    static func began(_ field: NSTextField, isFolder: Bool = false) {
+        active.add(field)
+        if isFolder { folders.add(field) } else { folders.remove(field) }
+    }
+
+    /// F2 again while renaming in `window`: the selection goes round — the name without its
+    /// extension, the whole name, the extension alone. False when nothing is being renamed there.
+    @MainActor @discardableResult static func cycleSelection(in window: NSWindow?) -> Bool {
+        guard let field = active.allObjects.first(where: { $0.window === window && $0.currentEditor() != nil }),
+              let editor = field.currentEditor() else { return false }
+        editor.selectedRange = FileOps.nextRenameSelection(after: editor.selectedRange, in: editor.string,
+                                                           isFolder: folders.contains(field))
+        editor.scrollRangeToVisible(editor.selectedRange)
+        return true
+    }
 
     /// The rename ended: the text cursor the field showed goes back to the arrow at once (the field's
     /// own cursor area is gone, so nothing else would change it until another one is crossed).

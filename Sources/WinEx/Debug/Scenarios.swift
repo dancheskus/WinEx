@@ -19,6 +19,7 @@ enum Scenarios {
         "commandcustomize": commandCustomize,
         "newfolder": newFolder,
         "slowclick": slowClick,
+        "revealrename": revealRename,
         "perf": perf,
         "hittest": hitTest,
         "desktop": desktop,
@@ -1645,7 +1646,30 @@ enum Scenarios {
             s.note("  \(mode): still renaming after F2: \(still); a click after the «x» of «txt» puts the caret at \(caret.location)  expect true, \(editor.string.count - 1)")
             s.window?.window?.makeFirstResponder(nil)
         }
+        // F2 pressed for real (Windows keys) over and over: name → whole name → extension → name
+        func cycle(_ mode: String) {
+            Settings.windowsKeys = true
+            NotificationCenter.default.post(name: .keyboardSettingsChanged, object: nil)
+            var seen: [String] = []
+            for _ in 0..<4 {
+                guard let window = s.window?.window,
+                      let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .function, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil, characters: String(Character(UnicodeScalar(NSF2FunctionKey) ?? " ")),
+                                                   charactersIgnoringModifiers: String(Character(UnicodeScalar(NSF2FunctionKey) ?? " ")), isARepeat: false, keyCode: 120) else { break }
+                NSApp.sendEvent(event)
+                guard let editor = editor() else { seen.append("-"); continue }
+                seen.append((editor.string as NSString).substring(with: editor.selectedRange()))
+            }
+            s.note("  \(mode): F2 F2 F2 F2 select \(seen.joined(separator: " | "))  expect report.txt | txt | report | report.txt")
+            s.window?.window?.makeFirstResponder(nil)
+            Settings.windowsKeys = false
+            NotificationCenter.default.post(name: .keyboardSettingsChanged, object: nil)
+        }
         s.run([
+            (0.8, "icons: F2 goes round", { s.setViewMode(.largeIcons); s.select("report.txt"); s.send("renameSelected:") }),
+            (0.5, "icons: F2 ×4", { cycle("icons") }),
+            (0.5, "details: F2 goes round", { s.setViewMode(.details); s.select("report.txt"); s.send("renameSelected:") }),
+            (0.5, "details: F2 ×4", { cycle("details") }),
             (0.8, "icons: rename", { s.setViewMode(.largeIcons); s.select("report.txt"); s.send("renameSelected:") }),
             (0.5, "icons: F2 and the mouse", { check("icons") }),
             (0.5, "details: rename", { s.setViewMode(.details); s.select("report.txt"); s.send("renameSelected:") }),
@@ -5542,6 +5566,22 @@ enum Scenarios {
                 s.note("  before: folder \(s.files(in: base)), library \(libraryFiles().count) files  expect notes.txt, 2")
                 let back = Places.putBack([trashed])
                 s.note("  put back: unknown \(back.unknown.count), failed \(back.failed.count); folder \(s.files(in: base)), library \(libraryFiles().count) files  expect 0, 0, Fake.app, 5")
+            }),
+            // «Анализ места»: the app marked and removed there offers its files too
+            (0.5, "«Анализ места» on the folder", {
+                window()?.window?.close()
+                SpaceAnalysisWindowController.show(for: base)
+            }),
+            (1.5, "mark Fake.app, review, move to the Trash", {
+                SpaceAnalysisWindowController.debugLast?.debugMark(app)
+                SpaceAnalysisWindowController.debugLast?.debugReview()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { SpaceRemoval.debugLast?.debugConfirm() }
+            }),
+            (2.0, "", {
+                s.note("  folder: \(s.files(in: base))  expect notes.txt only")
+                s.note("  window: \(window()?.window?.isVisible == true ? window()?.window?.title ?? "none" : "none")  expect Файлы приложения «Fake»")
+                window()?.window?.close()
+                SpaceAnalysisWindowController.debugLast?.window?.close()
                 UninstallWindowController.debugLibraries = nil
             }),
             (0.5, "", {}),
@@ -5722,6 +5762,71 @@ enum Scenarios {
                 click("folder", label: true); click("folder", label: true, clicks: 2)
             }),
             (1.0, "later", { s.note("  location: \(s.window?.selectedTab.title ?? "?") editing: \(s.editingText)  expect folder, -") }),
+        ])
+    }
+
+    /// «Показать в WinEx» from another window (the space analysis), then a slow click on the
+    /// selected file's name: it must start renaming, in icons and in details.
+    static func revealRename(_ s: Scenario) {
+        let base = s.makeFiles(["alpha.txt", "beta.txt", "gamma.txt"])
+        let other = s.sandbox.appendingPathComponent("elsewhere", isDirectory: true)
+        try? FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        s.window?.navigate(to: other)
+        var shown: ExplorerWindowController?
+        func front() -> ExplorerWindowController? { AppDelegate.shared.windowControllers.first { $0.window?.isKeyWindow == true } }
+        func labelPoint(_ name: String) -> (NSView, NSPoint)? {
+            guard let controller = shown else { return nil }
+            let grid = controller.debugFileList.collectionView
+            if grid.window != nil {
+                for i in 0..<grid.count {
+                    // Icon views draw the name themselves (the text field is for renaming): its first line
+                    guard let item = grid.item(at: IndexPath(item: i, section: 0)) as? FileGridItem,
+                          item.textField?.stringValue.hasSuffix(name) == true, let view = item.view as? GridItemView,
+                          let line = view.lineRects.first else { continue }
+                    let rect = view.convert(line, to: grid)
+                    return (grid, NSPoint(x: rect.midX, y: rect.midY))
+                }
+            }
+            let table = controller.debugFileList.tableView
+            if table.window != nil {
+                for row in 0..<table.numberOfRows {
+                    guard let rect = table.debugNameTextRect(row: row), let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false),
+                          s.findAll(NSTextField.self, in: cell).contains(where: { $0.stringValue.hasSuffix(name) }) else { continue }
+                    return (table, NSPoint(x: rect.midX, y: rect.midY))
+                }
+            }
+            s.note("  (\(name) not found)")
+            return nil
+        }
+        func editing() -> String { (shown?.window?.firstResponder as? NSTextView)?.string ?? "-" }
+        func clickLabel(_ name: String) { if let (view, p) = labelPoint(name) { s.click(view, at: p) } }
+        let analysis = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        s.run([
+            (0.3, "icons", { s.setViewMode(.mediumIcons) }),
+            (0.4, "another window in front, then reveal beta.txt", {
+                analysis.makeKeyAndOrderFront(nil)
+                AppDelegate.shared.reveal(base.appendingPathComponent("beta.txt"))
+            }),
+            (1.0, "", {
+                shown = front()
+                s.note("  front: \(shown?.selectedTab.title ?? "-") selected: \(shown?.debugFileList.debugSelectedNames ?? [])  expect beta.txt")
+                clickLabel("beta.txt")
+            }),
+            (1.0, "", {
+                s.note("  icons, editing: \(editing())  expect beta.txt")
+                shown?.window?.makeFirstResponder(nil)
+            }),
+            (0.4, "details: the same", {
+                s.setViewMode(.details)
+                analysis.makeKeyAndOrderFront(nil)
+                AppDelegate.shared.reveal(base.appendingPathComponent("gamma.txt"))
+            }),
+            (1.0, "", {
+                shown = front()
+                s.note("  selected: \(shown?.debugFileList.debugSelectedNames ?? [])  expect gamma.txt")
+                clickLabel("gamma.txt")
+            }),
+            (1.0, "", { s.note("  details, editing: \(editing())  expect gamma.txt"); shown?.window?.makeFirstResponder(nil); analysis.close() }),
         ])
     }
 

@@ -198,7 +198,12 @@ final class SpaceRemoval: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         sheet = nil
         let urls = checked.map(\.url)
         guard !urls.isEmpty else { return finish() }
+        // An app among them: what it left in the Libraries is offered too, as when trashed elsewhere
+        let apps = urls.compactMap(AppUninstall.app(at:))
         FileOperations.start(.trash, urls) { [weak self] result in
+            if !apps.isEmpty {
+                UninstallWindowController.offerLeftovers(of: apps, trashed: Dictionary(result.done.map { ($0.from, $0.to) }, uniquingKeysWith: { a, _ in a }))
+            }
             guard let self else { return }
             let moved = result.done.map(\.from)
             let gone = moved + result.deleted

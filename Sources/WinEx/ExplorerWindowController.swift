@@ -33,6 +33,9 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     private let splitView = NSSplitView()
     private let sidebar = SidebarViewController()
     private let fileList = FileListViewController()
+    #if DEBUG
+    var debugFileList: FileListViewController { fileList }
+    #endif
     private let previewPane = PreviewPane()
     private lazy var filesSplit = PreviewSplitView(files: fileList.view, pane: previewPane)
     private let statusLabel = NSTextField(labelWithString: "")

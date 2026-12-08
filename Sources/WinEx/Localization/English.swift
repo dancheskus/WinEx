@@ -1200,5 +1200,6 @@ enum English {
         "Кольца": "Rings",
         "Пузыри": "Bubbles",
         "Не учтено папок: %@ — macOS не даёт их читать (данные других программ и других пользователей). Нажмите, чтобы увидеть список.": "Folders not counted: %@ — macOS doesn’t let them be read (other apps’ data and other users’ files). Click to see the list.",
+        "Копировать имя": "Copy Name",
     ]
 }

@@ -701,6 +701,13 @@ final class SpaceAnalysisWindowController: NSWindowController, NSWindowDelegate,
         if entry.kind == .package { add(L("Показать содержимое")) { [weak self] in self?.enter(entry.url) } }
         if entry.kind == .folder { add(L("Анализировать отдельно")) { SpaceAnalysisWindowController.show(for: entry.url) } }
         menu.addItem(.separator())
+        func copy(_ text: String) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+        add(L("Копировать имя")) { copy(entry.url.lastPathComponent) }
+        add(L("Копировать путь")) { copy(entry.url.path) }
+        menu.addItem(.separator())
         let path = entry.url.path
         if !ancestorMarked(path) {
             add(marked[path] == nil ? L("Отметить для удаления") : L("Снять отметку")) { [weak self] in
@@ -713,7 +720,11 @@ final class SpaceAnalysisWindowController: NSWindowController, NSWindowDelegate,
 
     private func trash(_ entries: [SpaceEntry]) {
         let urls = entries.map(\.url)
+        let apps = urls.compactMap(AppUninstall.app(at:))
         FileOperations.start(.trash, urls) { [weak self] result in
+            if !apps.isEmpty {
+                UninstallWindowController.offerLeftovers(of: apps, trashed: Dictionary(result.done.map { ($0.from, $0.to) }, uniquingKeysWith: { a, _ in a }))
+            }
             self?.scan.remove(result.done.map(\.from) + result.deleted)
         }
     }

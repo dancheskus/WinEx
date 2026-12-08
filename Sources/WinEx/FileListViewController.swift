@@ -1358,8 +1358,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     @objc func renameSelected(_ sender: Any?) {
         if refusedInArchive() { return }
-        // F2 again while renaming: keeps renaming (it only starts it)
-        guard !InlineRename.isEditing(in: view.window), let index = targetRows.first else { return }
+        // F2 again while renaming: keeps renaming, the selection goes round (name, whole name, extension)
+        if InlineRename.cycleSelection(in: view.window) { return }
+        guard let index = targetRows.first else { return }
         // Several: «Переименовать N объектов»
         guard targetRows.count == 1 else {
             BatchRenameWindowController.show(for: targetRows.map { BatchRename.Item(url: items[$0].url, isFolder: items[$0].isFolder) }) { [weak self] renamed in
@@ -1376,7 +1377,7 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         if viewMode == .details {
             tableView.editColumn(0, row: groups.row(for: index), with: nil, select: true)
             if let field = (tableView.view(atColumn: 0, row: groups.row(for: index), makeIfNecessary: false) as? NSTableCellView)?.textField {
-                InlineRename.began(field)
+                InlineRename.began(field, isFolder: file.isFolder)
             }
             // The table selects the whole name once editing starts; narrow it to the name without extension
             // (view-based tables edit in the cell's text field, so use the window's field editor)
@@ -2477,6 +2478,10 @@ final class FileTableView: NSTableView {
     }
 
     /// Where the file name's text is drawn in a row (clicks next to it don't rename).
+    #if DEBUG
+    func debugNameTextRect(row: Int) -> NSRect? { nameTextRect(row: row) }
+    #endif
+
     private func nameTextRect(row: Int) -> NSRect? {
         guard let field = (view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView)?.textField else { return nil }
         let width = min(field.attributedStringValue.size().width + 6, field.bounds.width)
