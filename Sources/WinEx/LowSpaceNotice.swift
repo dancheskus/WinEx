@@ -67,7 +67,7 @@ final class LowSpaceMonitor {
 }
 
 /// The card in the screen's bottom-right corner, over every app: «WinEx», «Мало места на диске»,
-/// «Закрыть» and «Анализ места» (also a click anywhere on it): WinEx forward with the disk's analysis.
+/// «Закрыть» and «Анализ места» (WinEx forward with the disk's analysis); only the buttons act.
 @MainActor
 final class LowSpacePopup: NSObject {
     static let shared = LowSpacePopup()
@@ -126,8 +126,7 @@ final class LowSpacePopup: NSObject {
         panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
 
-        let card = ClickableCard()
-        card.onClick = { [weak self] in self?.open() }
+        let card = Card()
         card.material = .hudWindow
         card.blendingMode = .behindWindow
         card.state = .active
@@ -192,13 +191,7 @@ final class LowSpacePopup: NSObject {
     }
 }
 
-/// A card that reports a click anywhere on it (except its buttons) and shows a pointing hand.
-private final class ClickableCard: NSVisualEffectView {
-    var onClick: (() -> Void)?
+/// The card: only its buttons do something (a click elsewhere on it neither opens nor closes it).
+private final class Card: NSVisualEffectView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
-    }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }

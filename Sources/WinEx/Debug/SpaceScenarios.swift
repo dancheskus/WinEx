@@ -124,6 +124,18 @@ extension Scenarios {
                 s.note("  corner: right gap \(Int(screen.maxX - frame.maxX)), bottom gap \(Int(frame.minY - screen.minY))  expect 16, 16")
             }
             picture(s, LowSpacePopup.shared.debugPanel?.contentView, "0-low")
+            // A click on the card away from its buttons: nothing happens (only the buttons act)
+            if let panel = LowSpacePopup.shared.debugPanel, let card = panel.contentView {
+                let point = NSPoint(x: card.bounds.maxX - 8, y: card.bounds.maxY - 8)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                        panel.sendEvent(event)
+                    }
+                }
+                let analysis = SpaceAnalysisWindowController.debugLast?.window?.isVisible == true
+                s.note("  after a click on its empty corner: «\(toast())», analysis open \(analysis)  expect the card still there, false")
+            }
             LowSpaceMonitor.shared.dismiss()
             s.note("  after ×: «\(toast())»  expect empty")
         }
