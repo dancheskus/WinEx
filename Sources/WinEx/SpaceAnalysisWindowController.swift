@@ -307,7 +307,8 @@ final class SpaceAnalysisWindowController: NSWindowController, NSWindowDelegate,
         reviewButton.bezelStyle = .rounded
         reviewButton.target = self
         reviewButton.action = #selector(review)
-        reviewButton.bezelColor = .systemPink
+        reviewButton.bezelColor = nil
+        reviewButton.isEnabled = false
         reviewButton.keyEquivalent = ""
 
         for view in [top, listPanel, rings, bubbles, chartSwitch, banner, failure, statusSpinner, statusLabel, scanButton, selectionLabel, reviewButton] as [NSView] {
@@ -772,6 +773,9 @@ final class SpaceAnalysisWindowController: NSWindowController, NSWindowDelegate,
             : L("Выбрано: %@ · %@", "\(total.count)", SpaceSunburstView.bytes(total.size))
         selectionLabel.textColor = total.count == 0 ? .secondaryLabelColor : .labelColor
         reviewButton.isEnabled = total.count > 0
+        // A disabled button keeps its bezel colour but dims its title, which then vanishes on
+        // pink: it stays a plain grey button until something is marked.
+        reviewButton.bezelColor = total.count > 0 ? .systemPink : nil
     }
 
     @objc private func review() {
