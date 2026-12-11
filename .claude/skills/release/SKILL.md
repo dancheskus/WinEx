@@ -16,13 +16,17 @@ cd /Users/danielshleifman/Desktop/WinEx && git status --short && git branch --sh
   && git fetch -q origin && git describe --tags --abbrev=0 && git log --oneline $(git describe --tags --abbrev=0)..HEAD
 ```
 
-Stop and tell the user (don't release) when:
+Uncommitted changes don't stop the release: commit them all yourself, without asking, before
+the tests — `git add -A`, then one commit per coherent change with a message in the repo's usual
+style (what changed for the user, in English, with the attribution line). Leave out only files
+that look like secrets (`.env`, credentials, `settings.local.json`) and say so in the report.
+Uncommitted app changes count as something to release.
+
+Stop and tell the user (don't release) only when:
 - the branch isn't `main`;
-- there are uncommitted changes in `Sources/`, `Resources/`, `Package.swift`, `build.sh` or
-  `Tests/` (ask whether to commit them first; other files don't block);
 - `origin/main` has commits that local `main` hasn't (`git log HEAD..origin/main`);
-- nothing changed in the app since the last tag (only `.claude/`, docs, scripts) — say there is
-  nothing to release.
+- after committing, nothing changed in the app since the last tag (only `.claude/`, docs,
+  scripts) — say there is nothing to release.
 
 ## 2. Tests
 
