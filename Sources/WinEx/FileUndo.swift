@@ -96,6 +96,10 @@ enum FileUndo {
                 let error = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)
                 failed += forbidden.filter { FileManager.default.fileExists(atPath: $0.from.path) }.map { ($0.to.lastPathComponent, error) }
             }
+            // Out of the Trash (⌘Z after deleting) or back into it: «Пора очистить Корзину» follows
+            if pairs.contains(where: { Places.isTrash($0.from.deletingLastPathComponent()) || Places.isTrash($0.to.deletingLastPathComponent()) }) {
+                DispatchQueue.main.async { MainActor.assumeIsolated { TrashReminder.shared.trashChanged() } }
+            }
             guard let first = failed.first else { return }
             let names = failed.map(\.name).joined(separator: ", ")
             let detail = (first.error as NSError).localizedDescription

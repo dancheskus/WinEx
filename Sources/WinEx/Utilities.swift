@@ -56,6 +56,19 @@ enum Settings {
         set { defaults.set(newValue, forKey: "terminalApp") }
     }
 
+    /// Settings ▸ Основные ▸ Корзина: the corner card «Пора очистить Корзину» once something put in
+    /// the Trash from WinEx makes it bigger than `trashReminderLimit` (on by default).
+    static var trashReminder: Bool {
+        get { defaults.object(forKey: "trashReminder") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "trashReminder") }
+    }
+
+    /// The Trash's size that's too big, in bytes (2 GB by default; set in whole GB).
+    static var trashReminderLimit: Int64 {
+        get { Int64(defaults.object(forKey: "trashReminderLimitGB") as? Int ?? 2) * TrashReminder.gb }
+        set { defaults.set(Int(max(1, newValue / TrashReminder.gb)), forKey: "trashReminderLimitGB") }
+    }
+
     /// Explorer's command bar under the address row.
     static var showCommandBar: Bool {
         get { defaults.object(forKey: "showCommandBar") as? Bool ?? true }

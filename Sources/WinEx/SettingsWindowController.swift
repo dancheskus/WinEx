@@ -21,6 +21,8 @@ final class SettingsWindowController: NSWindowController {
     private let archivePopup = NSPopUpButton()
     private let commandBarCheckbox = NSButton(checkboxWithTitle: L("Панель команд под адресной строкой"), target: nil, action: nil)
     private let sshCheckbox = NSButton(checkboxWithTitle: L("Папки по SSH (экспериментально)"), target: nil, action: nil)
+    private let trashCheckbox = NSButton(checkboxWithTitle: L("Напоминать очистить Корзину, когда в ней больше"), target: nil, action: nil)
+    private let trashLimitPopup = NSPopUpButton()
     private let loginCheckbox = NSButton(checkboxWithTitle: L("Открывать WinEx при входе в систему"), target: nil, action: nil)
     private let loginHint = SettingsForm.hint("")
     private let loginApproveButton = NSButton(title: L("Открыть «Объекты входа»…"), target: nil, action: nil)
@@ -149,6 +151,9 @@ final class SettingsWindowController: NSWindowController {
             .row(L("Терминал:"), terminalCheckbox),
             .row(nil, terminalPopup),
             .row(nil, SettingsForm.hint(L("Папка откроется в терминале, для файла — папка, где он лежит; скрипт запустится."))),
+            .gap,
+            .row(L("Корзина:"), trashRow()),
+            .row(nil, SettingsForm.hint(L("После удаления из WinEx: в углу экрана появится карточка с размером Корзины и кнопкой «Очистить Корзину»."))),
             .gap,
             .row(L("Серверы:"), sshCheckbox),
             .row(nil, SettingsForm.hint(L("Адреса ssh://user@host/path и user@host:path в «Подключиться к серверу…» (⌘K)."))),
@@ -285,6 +290,33 @@ final class SettingsWindowController: NSWindowController {
         ])
     }
 
+    /// «Напоминать очистить Корзину, когда в ней больше [2 ГБ]».
+    private func trashRow() -> NSView {
+        trashCheckbox.target = self
+        trashCheckbox.action = #selector(toggleTrashReminder(_:))
+        trashLimitPopup.removeAllItems()
+        for gb in TrashReminder.limitChoices {
+            trashLimitPopup.addItem(withTitle: SpaceSunburstView.bytes(Int64(gb) * TrashReminder.gb))
+            trashLimitPopup.lastItem?.tag = gb
+        }
+        trashLimitPopup.target = self
+        trashLimitPopup.action = #selector(changeTrashLimit(_:))
+        let row = NSStackView(views: [trashCheckbox, trashLimitPopup])
+        row.spacing = 6
+        return row
+    }
+
+    @objc private func toggleTrashReminder(_ sender: NSButton) {
+        Settings.trashReminder = sender.state == .on
+        trashLimitPopup.isEnabled = Settings.trashReminder
+        if Settings.trashReminder { TrashReminder.shared.trashChanged() } else { TrashReminder.shared.withdraw() }
+    }
+
+    @objc private func changeTrashLimit(_ sender: NSPopUpButton) {
+        Settings.trashReminderLimit = Int64(max(1, sender.selectedTag())) * TrashReminder.gb
+        TrashReminder.shared.trashChanged()
+    }
+
     /// The hint and, only while macOS waits for approval, the button (a hidden one takes no room).
     private func loginNote() -> NSView {
         let stack = NSStackView(views: [loginHint, loginApproveButton])
@@ -347,6 +379,9 @@ final class SettingsWindowController: NSWindowController {
         commandBarCheckbox.state = Settings.showCommandBar ? .on : .off
         terminalCheckbox.state = Settings.terminalInMenu ? .on : .off
         sshCheckbox.state = Settings.sshFolders ? .on : .off
+        trashCheckbox.state = Settings.trashReminder ? .on : .off
+        trashLimitPopup.selectItem(withTag: Int(Settings.trashReminderLimit / TrashReminder.gb))
+        trashLimitPopup.isEnabled = Settings.trashReminder
         syncTerminal()
         keysTable.windowsKeys = Settings.windowsKeys
         updatesCheckbox.state = Updater.automaticChecks ? .on : .off

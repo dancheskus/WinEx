@@ -70,6 +70,11 @@ enum FileOperations {
                         }
                     }
                     progress.finish(panel)
+                    // Into the Trash (or out of it): too big now? The corner card says so
+                    if !result.done.isEmpty || !result.deleted.isEmpty,
+                       kind == .trash || Places.isTrash(destination) || urls.contains(where: { Places.isTrash($0.deletingLastPathComponent()) }) {
+                        TrashReminder.shared.trashChanged()
+                    }
                     then?(result)
                 }
             }

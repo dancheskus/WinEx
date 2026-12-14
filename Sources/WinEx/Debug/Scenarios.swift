@@ -109,6 +109,7 @@ enum Scenarios {
         "space": space,
         "spaceperf": spacePerf,
         "lowspace": lowSpace,
+        "trashreminder": trashReminder,
         "iso": iso,
         "filters": filters,
     ]

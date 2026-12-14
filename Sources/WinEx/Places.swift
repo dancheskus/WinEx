@@ -106,7 +106,13 @@ enum Places {
         var moved: [(from: URL, to: URL)] = []
         var forbidden: [(from: URL, to: URL)] = []
         var unknown: [URL] = []
-        defer { MainActor.assumeIsolated { FileUndo.recordMove(moved) } }
+        defer {
+            MainActor.assumeIsolated {
+                FileUndo.recordMove(moved)
+                // Put back: the Trash may be under the limit again — the reminder goes
+                if !moved.isEmpty { TrashReminder.shared.trashChanged() }
+            }
+        }
         for url in urls {
             guard let original = trashedFrom(url) ?? finder[url.lastPathComponent] else { unknown.append(url); continue }
             let folder = original.deletingLastPathComponent()

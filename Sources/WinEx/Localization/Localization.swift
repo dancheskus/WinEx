@@ -71,7 +71,7 @@ enum Localization {
 
 extension English {
     /// The main dictionary and its part files (English+Archives.swift, …) as one.
-    static let all: [String: String] = merged([strings, archives, filters, diskImages])
+    static let all: [String: String] = merged([strings, archives, filters, diskImages, trash])
 
     /// The dictionaries as one; a key in two of them keeps its first text (the script reports it).
     static func merged(_ parts: [[String: String]]) -> [String: String] {
