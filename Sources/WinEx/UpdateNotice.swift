@@ -57,7 +57,9 @@ final class UpdatePopup: NSObject {
     }
 
     /// The mouse over the card: the time stops, the bar too.
-    @objc func mouseEntered(with event: NSEvent?) {
+    // (Named as AppKit sends them to a tracking area's owner: not an NSResponder, Swift would
+    // call them «mouseEnteredWith:», and the card never heard the mouse)
+    @objc(mouseEntered:) func mouseEntered(with event: NSEvent?) {
         guard !hovered, details != nil, let deadline else { return }
         hovered = true
         closing?.cancel()
@@ -71,7 +73,7 @@ final class UpdatePopup: NSObject {
     }
 
     /// The mouse gone: the rest of the time runs on, the bar from where it stood.
-    @objc func mouseExited(with event: NSEvent?) {
+    @objc(mouseExited:) func mouseExited(with event: NSEvent?) {
         guard hovered else { return }
         hovered = false
         guard details != nil else { return }

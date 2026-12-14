@@ -4433,6 +4433,8 @@ enum Scenarios {
                 picture(s, UpdatePopup.shared.debugPanel?.contentView, "update-card")
             }),
             (1.4, "the mouse comes over the card (2 s on)", {
+                let owner = UpdatePopup.shared.debugPanel?.contentView?.trackingAreas.first?.owner as? NSObject
+                s.note("  tracking area's owner answers mouseEntered: \(owner?.responds(to: NSSelectorFromString("mouseEntered:")) == true), mouseExited: \(owner?.responds(to: NSSelectorFromString("mouseExited:")) == true)  expect true, true")
                 UpdatePopup.shared.mouseEntered(with: nil)
                 s.note("  bar left: \(barLeft())  expect about 0.6")
             }),
