@@ -38,6 +38,9 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate, NS
     /// (The one item's URL changes when it's renamed here.)
     private var urls: [URL]
     private let cancel = CancelFlag()
+    /// A disk's free space, read again while the window is open.
+    private var volumeTimer: Timer?
+    private var readingVolume = false
     private var isSingle: Bool { urls.count == 1 }
     private var single: URL { urls[0] }
 
@@ -678,12 +681,17 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate, NS
 
     private func computeSizes() {
         let urls = self.urls, cancel = self.cancel
-        let volumeValues = isSingle ? try? single.resourceValues(forKeys: [.isVolumeKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey]) : nil
-        if volumeValues?.isVolume == true, let total = volumeValues?.volumeTotalCapacity, let free = volumeValues?.volumeAvailableCapacity {
-            // Whole disks: capacity instead of walking every file
-            sizeValue.stringValue = L("Ёмкость ") + Self.bytes(Int64(total))
-            allocatedValue.stringValue = L("Свободно ") + Self.bytes(Int64(free))
+        if isSingle, (try? single.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true {
+            // Whole disks: capacity instead of walking every file, read again every second while
+            // the window is open — the free space follows files being written and deleted
             containsValue.stringValue = "—"
+            refreshVolumeSize()
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshVolumeSize() }
+            }
+            timer.tolerance = 0.25
+            RunLoop.main.add(timer, forMode: .common)
+            volumeTimer = timer
             return
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -712,6 +720,28 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate, NS
             }
             let result = (size, allocated, files, folders)
             DispatchQueue.main.async { self?.showSizes(result, done: true) }
+        }
+    }
+
+    /// Capacity and free space of the (single) volume, read in the background (a network share
+    /// can be slow); the labels change only when the figures do.
+    private func refreshVolumeSize() {
+        guard !readingVolume else { return }
+        readingVolume = true
+        let url = single
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let size = DrivesView.readSize(url)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.readingVolume = false
+                    guard !self.cancel.isCancelled,
+                          let total = size.total, let free = size.free else { return }
+                    let sizeText = L("Ёмкость ") + Self.bytes(total), freeText = L("Свободно ") + Self.bytes(free)
+                    if self.sizeValue.stringValue != sizeText { self.sizeValue.stringValue = sizeText }
+                    if self.allocatedValue.stringValue != freeText { self.allocatedValue.stringValue = freeText }
+                }
+            }
         }
     }
 
@@ -960,6 +990,8 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate, NS
     func windowWillClose(_ notification: Notification) {
         if isSingle { commitEditing() }
         cancel.cancel()
+        volumeTimer?.invalidate()
+        volumeTimer = nil
         Self.open.removeAll { $0 === self }
     }
 }

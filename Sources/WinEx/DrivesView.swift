@@ -63,7 +63,11 @@ final class DrivesView: NSScrollView {
 
     /// Free and total space as Finder counts it: with purgeable space (caches, iCloud copies).
     /// Network volumes report 0 for that figure — then the plain free space.
+    /// The URL's cached values are dropped first: a URL keeps what it read, and off the main run
+    /// loop it keeps it for good — the every-few-seconds refresh read the first figures forever.
     nonisolated static func readSize(_ url: URL) -> (total: Int64?, free: Int64?) {
+        var url = url
+        url.removeAllCachedResourceValues()
         let values = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
                                                        .volumeAvailableCapacityKey])
         let important = values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
