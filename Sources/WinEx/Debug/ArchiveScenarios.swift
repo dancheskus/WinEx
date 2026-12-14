@@ -365,6 +365,12 @@ extension Scenarios {
             s.note("  out: \(s.files(in: out)), docs/inner/deep.txt «\(deep ?? "-")»  expect [docs, notes.txt], «deep.txt»")
             s.window?.closeTab(at: 1)
         }
+        // Another app pasting (Finder): small items come as files, extracted when asked for
+        flow.step("another app reads docs + notes.txt as files (small: extracted when asked)") {
+            let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+            let deep = urls.first.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("inner/deep.txt").path) } ?? false
+            s.note("  file URLs: \(urls.map(\.lastPathComponent)), docs/inner/deep.txt \(deep)  expect [docs, notes.txt], true")
+        }
         let dragged = box.appendingPathComponent("dragged")
         flow.custom("drag readme.txt out (its file promise written into «dragged»)") { done in
             try? FileManager.default.createDirectory(at: dragged, withIntermediateDirectories: true)

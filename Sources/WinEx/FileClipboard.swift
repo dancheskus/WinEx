@@ -36,16 +36,21 @@ final class FileClipboard {
         setCut([])
     }
 
-    /// ⌘C inside an archive: pasting extracts the items (in WinEx with its progress window;
-    /// other apps get the files extracted into the cache when they paste).
+    /// ⌘C inside an archive: pasting extracts the items (in WinEx with its progress window).
+    /// Other apps (Finder) get them as files only when they're small: those are extracted, at
+    /// once, the first time anything asks — clipboard history and Universal Clipboard read the
+    /// pasteboard too, and the extraction holds WinEx until it's done.
     func copy(fromArchive items: ArchiveClipboardItems) {
         guard !items.paths.isEmpty else { return }
-        let files = ArchiveClipboardFiles(items)
-        files.onFinished = { [weak self, weak files] in
-            if let self, self.archiveFiles === files { self.archiveFiles = nil }
+        archiveFiles = nil
+        if items.isSmallEnoughForOtherApps {
+            let files = ArchiveClipboardFiles(items)
+            files.onFinished = { [weak self, weak files] in
+                if let self, self.archiveFiles === files { self.archiveFiles = nil }
+            }
+            archiveFiles = files
         }
-        archiveFiles = files
-        items.write(to: pasteboard, provider: files)
+        items.write(to: pasteboard, provider: archiveFiles)
         setCut([])
     }
 

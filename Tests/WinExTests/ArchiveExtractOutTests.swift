@@ -161,6 +161,26 @@ struct ArchiveExtractOutTests {
         #expect(ArchiveClipboardItems(urls: [URL(fileURLWithPath: "/tmp/plain.txt")]) == nil)
     }
 
+    @Test func onlySmallItemsGoToOtherAppsAsFiles() {
+        let mb: Int64 = 1024 * 1024
+        let index = ArchiveIndex([
+            ArchiveEntry(path: "small.txt", isFolder: false, size: 10 * mb, modified: nil, isEncrypted: false),
+            ArchiveEntry(path: "Original.gv", isFolder: false, size: 2400 * mb, modified: nil, isEncrypted: false),
+            ArchiveEntry(path: "docs/a.txt", isFolder: false, size: 60 * mb, modified: nil, isEncrypted: false),
+            ArchiveEntry(path: "docs/b.txt", isFolder: false, size: 60 * mb, modified: nil, isEncrypted: false),
+            ArchiveEntry(path: "secret.txt", isFolder: false, size: 1, modified: nil, isEncrypted: true),
+        ])
+        #expect(ArchiveClipboardItems.fit(["small.txt"], in: index, passwordKnown: false))
+        #expect(ArchiveClipboardItems.fit(["small.txt", "docs/a.txt"], in: index, passwordKnown: false))
+        // Too big: one huge file, or a folder adding up past the limit
+        #expect(!ArchiveClipboardItems.fit(["Original.gv"], in: index, passwordKnown: false))
+        #expect(!ArchiveClipboardItems.fit(["docs"], in: index, passwordKnown: false))
+        // A password not given yet: it couldn't be asked for while another app waits
+        #expect(!ArchiveClipboardItems.fit(["secret.txt"], in: index, passwordKnown: false))
+        #expect(ArchiveClipboardItems.fit(["secret.txt"], in: index, passwordKnown: true))
+        #expect(!ArchiveClipboardItems.fit(["missing"], in: index, passwordKnown: true))
+    }
+
     @Test func thePasteboardKeepsThemAndOtherAppsGetFiles() throws {
         let folder = try ArchiveBrowsingTests.tempFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -748,6 +748,30 @@ struct ArchiveClipboardItems: Equatable, Codable {
     static func isOn(_ pasteboard: NSPasteboard) -> Bool {
         pasteboard.availableType(from: [type]) != nil
     }
+
+    /// The most other apps get as files (extracted when anything asks — not only a paste).
+    static let otherAppsLimit: Int64 = 100 * 1024 * 1024
+
+    /// Whether other apps may get them as files: the archive's listing is known, and their
+    /// files add up to no more than `otherAppsLimit` (none needing a password not given).
+    @MainActor
+    var isSmallEnoughForOtherApps: Bool {
+        guard let browser = ArchiveBrowser.existing(for: archive), let index = browser.index else { return false }
+        return Self.fit(paths, in: index, passwordKnown: browser.password != nil)
+    }
+
+    static func fit(_ paths: [String], in index: ArchiveIndex, passwordKnown: Bool, limit: Int64 = otherAppsLimit) -> Bool {
+        var total: Int64 = 0
+        for path in paths {
+            guard index.entry(at: path) != nil else { return false }
+            for file in index.files(under: path) {
+                if file.isEncrypted, !passwordKnown { return false }
+                total += file.size
+                if total > limit { return false }
+            }
+        }
+        return true
+    }
 }
 
 /// Gives other apps (Finder pasting) the copied items as files: all of them extracted the first
