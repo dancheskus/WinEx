@@ -417,6 +417,8 @@ enum English {
         "Удалить %@ навсегда?": "Delete %@ permanently?",
         "Это действие нельзя отменить.": "You can’t undo this action.",
         "Не удалось подключиться к «%@».": "Couldn’t connect to “%@”.",
+        "«%@» сейчас недоступен.": "“%@” isn’t available right now.",
+        "Сервер не отвечает из этой сети. Подключитесь, когда Mac будет в одной сети с ним.": "The server doesn’t answer from this network. Connect when your Mac is on the same network as the server.",
         "Не подключено — нажмите, чтобы подключиться к «%@»": "Not connected — click to connect to “%@”",
         "Диск не подключён": "Disk not connected",
         "Вернуть стандартную иконку": "Restore Default Icon",

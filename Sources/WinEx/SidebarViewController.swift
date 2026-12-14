@@ -56,6 +56,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private var topItems: [Item] = []
     private var currentURL: URL?
     private var suppressSelection = false
+    /// Favourites whose share is being connected now (clicked while not mounted), by path: their
+    /// rows spin until it's mounted or the error is shown.
+    private var connecting: Set<String> = []
 
     override func loadView() {
         let column = NSTableColumn(identifier: .init("main"))
@@ -349,6 +352,27 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             ])
             trailing = eject.leadingAnchor
         }
+        // A favourite whose share is being connected: a spinner meanwhile (seconds, when the
+        // server is slow or not on this network)
+        if item.unavailable, connecting.contains(item.url.standardizedFileURL.path) {
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.isIndeterminate = true
+            spinner.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(spinner)
+            NSLayoutConstraint.activate([
+                spinner.trailingAnchor.constraint(equalTo: trailing, constant: -6),
+                spinner.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                spinner.widthAnchor.constraint(equalToConstant: 16),
+                spinner.heightAnchor.constraint(equalToConstant: 16),
+            ])
+            spinner.startAnimation(nil)
+            trailing = spinner.leadingAnchor
+            if let remount = SidebarConfig.remount(of: item.url) {
+                cell.toolTip = L("Подключение к «%@»…", Places.serverName(of: remount.server) ?? remount.server.absoluteString)
+            }
+        }
         // iCloud Drive: a circle while files upload or download, like Finder
         if item.place == .iCloud {
             let pie = CloudProgressPie()
@@ -620,7 +644,14 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             return unavailableAlert(L("«%@» на диске, который сейчас не подключён.", SidebarConfig.title(of: url)),
                                     L("Подключите диск, и папка откроется."))
         }
+        let path = url.standardizedFileURL.path
+        // (Clicked again meanwhile: the same connection goes on)
+        guard !connecting.contains(path) else { return }
+        connecting.insert(path)
+        rebuild()
         NetworkMounter.mount(remount.server) { [weak self] volume in
+            self?.connecting.remove(path)
+            self?.rebuild()
             guard let volume else { return }  // (the error, if any, was shown)
             let folder = remount.path.isEmpty ? volume : volume.appendingPathComponent(remount.path, isDirectory: true)
             guard FileManager.default.fileExists(atPath: folder.path) else {

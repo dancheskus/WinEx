@@ -496,7 +496,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
             directory = nil
             watcher = nil; tagWatcher = nil
             allItems = []
-            showServerShares(server, login: .allowed, select: select)
+            // (Out of reach from here: no system «problem connecting» window — the bar says it
+            // failed and offers «Подключиться как…»)
+            showServerShares(server, login: ServerReachability.isReachable(server) ? .allowed : .silent, select: select)
             return
         case .tag(let tag):
             // A tag location: every file with the tag, found by Spotlight (updates live)

@@ -647,8 +647,14 @@ enum ServerReachability {
         }
     }
 
+    /// The server just didn't answer (a connection tried from here): it's out of reach.
+    static func missed(_ server: URL) {
+        guard let key = Places.serverName(of: server)?.lowercased(), unreachable.insert(key).inserted else { return }
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
+
     /// One TCP connection to the server's file-sharing port, given up after a few seconds.
-    private static func probe(_ server: URL, completion: @escaping @MainActor (Bool) -> Void) {
+    static func probe(_ server: URL, completion: @escaping @MainActor (Bool) -> Void) {
         guard let host = server.host(percentEncoded: false), !host.isEmpty else { return completion(true) }
         let endpoint: NWEndpoint
         let lowered = host.lowercased()
@@ -761,6 +767,52 @@ enum NetworkMounter {
                   let address = SSHAddress(url: url) else { return MainActor.assumeIsolated { completion(nil) } }
             return MainActor.assumeIsolated { SSHMounter.mount(address, completion: completion) }
         }
+        MainActor.assumeIsolated { mountShare(url, completion: completion) }
+    }
+
+    @MainActor
+    private static func mountShare(_ url: URL, completion: @escaping @MainActor (URL?) -> Void) {
+        // The same share asked for again while it's being connected (clicked again, as
+        // nothing seemed to happen): one connection, every caller told when it's done
+        let key = url.absoluteString
+        if let waiting = pending[key] {
+            pending[key] = waiting + [completion]
+            return
+        }
+        pending[key] = [completion]
+        func finish(_ volume: URL?) {
+            for waiting in pending.removeValue(forKey: key) ?? [] { waiting(volume) }
+        }
+        // Away from the network the server is on (the NAS at home, the Mac elsewhere): said
+        // once, at once — not macOS's «problem connecting» after half a minute, for each try
+        // (FTP: no file-sharing port to knock on — tried as it is)
+        guard url.scheme != "ftp" else { return netFSMount(url, completion: finish) }
+        ServerReachability.probe(url) { answered in
+            guard answered else {
+                ServerReachability.missed(url)
+                unreachableAlert(url)
+                return finish(nil)
+            }
+            netFSMount(url, completion: finish)
+        }
+    }
+
+    /// Shares being connected, by address: who waits for each.
+    @MainActor private static var pending: [String: [@MainActor (URL?) -> Void]] = [:]
+
+    @MainActor
+    private static func unreachableAlert(_ url: URL) {
+        let alert = NSAlert()
+        alert.messageText = L("«%@» сейчас недоступен.", Places.serverName(of: url) ?? url.host ?? url.absoluteString)
+        alert.informativeText = L("Сервер не отвечает из этой сети. Подключитесь, когда Mac будет в одной сети с ним.")
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
+
+    /// Network errors macOS's own window has already shown (with the system login UI allowed).
+    private static let shownBySystem: Set<Int32> = [EHOSTUNREACH, EHOSTDOWN, ENETUNREACH, ETIMEDOUT, ECONNREFUSED]
+
+    @MainActor
+    private static func netFSMount(_ url: URL, completion: @escaping @MainActor (URL?) -> Void) {
         let openOptions = NSMutableDictionary()
         openOptions[kNAUIOptionKey] = kNAUIOptionAllowUI
         openOptions["SuggestedIcon"] = "com.apple.xserve"
@@ -768,14 +820,14 @@ enum NetworkMounter {
         let status = NetFSMountURLAsync(url as CFURL, nil, nil, nil, openOptions, nil, &request, .main) { status, _, mountPoints in
             let path = (mountPoints as? [String])?.first
             MainActor.assumeIsolated {
-                if status != 0, status != Int32(ECANCELED), status != Int32(EEXIST) {
+                if status != 0, status != Int32(ECANCELED), status != Int32(EEXIST), !shownBySystem.contains(status) {
                     NSAlert(error: NSError(domain: NSPOSIXErrorDomain, code: Int(status),
                                            userInfo: [NSLocalizedDescriptionKey: L("Не удалось подключиться к «%@».", Places.serverName(of: url) ?? url.absoluteString)])).runModal()
                 }
                 completion(path.map { URL(fileURLWithPath: $0) } ?? existingMount(for: url))
             }
         }
-        if status != 0 { MainActor.assumeIsolated { completion(nil) } }
+        if status != 0 { completion(nil) }
     }
 
     /// Where a share is mounted, if it is (NetFS answers EEXIST): that share of that server,
