@@ -3,7 +3,8 @@ import AppKit
 /// After an update: the corner card «WinEx обновлён до версии …» (or that it didn't install), with
 /// «Закрыть» and «Посмотреть изменения» (the details: what's new, a link to the releases; «Подробнее»
 /// when it didn't install). A bar along its top
-/// runs out from right to left in 5 seconds, and then the card goes by itself.
+/// runs out from right to left in 5 seconds, and then the card goes by itself. While the mouse is
+/// over the card, the time and the bar stand still; they go on when it leaves.
 @MainActor
 final class UpdatePopup: NSObject {
     static let shared = UpdatePopup()
@@ -15,6 +16,10 @@ final class UpdatePopup: NSObject {
     private let openButton = NSButton(title: "", target: nil, action: nil)
     private var details: (() -> Void)?
     private var closing: DispatchWorkItem?
+    /// Time left before the card goes, and when that is (nil while paused under the mouse).
+    private var remaining: TimeInterval = 0
+    private var deadline: Date?
+    private var hovered = false
 
     var isShown: Bool { panel?.isVisible == true && details != nil }
     var debugText: String { isShown ? text.stringValue : "" }
@@ -36,10 +41,48 @@ final class UpdatePopup: NSObject {
         let below = LowSpacePopup.shared.isShown ? (LowSpacePopup.shared.debugPanel?.frame.height ?? 0) + 10 : 0
         NoticeCard.show(panel, above: below)
         runBar()
+        remaining = Self.duration
+        hovered = false
+        scheduleClosing()
+        // Shown under the mouse: stands still until it leaves
+        if panel.frame.contains(NSEvent.mouseLocation) { mouseEntered(with: nil) }
+    }
+
+    private func scheduleClosing() {
         closing?.cancel()
         let closing = DispatchWorkItem { [weak self] in self?.dismiss() }
         self.closing = closing
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration, execute: closing)
+        deadline = Date().addingTimeInterval(remaining)
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: closing)
+    }
+
+    /// The mouse over the card: the time stops, the bar too.
+    @objc func mouseEntered(with event: NSEvent?) {
+        guard !hovered, details != nil, let deadline else { return }
+        hovered = true
+        closing?.cancel()
+        closing = nil
+        remaining = max(0, deadline.timeIntervalSinceNow)
+        self.deadline = nil
+        guard let fill = bar.layer?.sublayers?.first else { return }
+        let now = fill.convertTime(CACurrentMediaTime(), from: nil)
+        fill.speed = 0
+        fill.timeOffset = now
+    }
+
+    /// The mouse gone: the rest of the time runs on, the bar from where it stood.
+    @objc func mouseExited(with event: NSEvent?) {
+        guard hovered else { return }
+        hovered = false
+        guard details != nil else { return }
+        if let fill = bar.layer?.sublayers?.first {
+            let pausedAt = fill.timeOffset
+            fill.speed = 1
+            fill.timeOffset = 0
+            fill.beginTime = 0
+            fill.beginTime = fill.convertTime(CACurrentMediaTime(), from: nil) - pausedAt
+        }
+        scheduleClosing()
     }
 
     private func makePanel() -> NSPanel {
@@ -48,6 +91,7 @@ final class UpdatePopup: NSObject {
         openButton.action = #selector(openDetails)
         let panel = NoticeCard.makePanel(symbol: "arrow.down.circle.fill", tint: .systemGreen, text: text, buttons: [close, openButton])
         if let card = panel.contentView {
+            card.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
             // The time left: a thin bar along the top edge (the card's rounded corners clip it)
             bar.wantsLayer = true
             bar.translatesAutoresizingMaskIntoConstraints = false
@@ -86,6 +130,8 @@ final class UpdatePopup: NSObject {
     @objc func dismiss() {
         closing?.cancel()
         closing = nil
+        deadline = nil
+        hovered = false
         details = nil
         NoticeCard.hide(panel)
     }

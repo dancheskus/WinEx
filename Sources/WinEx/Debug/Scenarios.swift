@@ -4432,8 +4432,17 @@ enum Scenarios {
                 s.note("  bar left: \(barLeft())  expect a little under 1")
                 picture(s, UpdatePopup.shared.debugPanel?.contentView, "update-card")
             }),
-            (2.4, "halfway", { s.note("  bar left: \(barLeft())  expect about 0.5") }),
-            (2.6, "5 s on", { s.note("  card: «\(card())»  expect empty (closed by itself)") }),
+            (1.4, "the mouse comes over the card (2 s on)", {
+                UpdatePopup.shared.mouseEntered(with: nil)
+                s.note("  bar left: \(barLeft())  expect about 0.6")
+            }),
+            (2.0, "4 s on, the mouse still over it", { s.note("  bar left: \(barLeft())  expect the same, about 0.6") }),
+            (2.0, "6 s on, the mouse still over it", {
+                s.note("  card: «\(card())»  bar left: \(barLeft())  expect still there, about 0.6")
+                UpdatePopup.shared.mouseExited(with: nil)
+            }),
+            (1.5, "the mouse gone 1.5 s", { s.note("  card: «\(card())»  bar left: \(barLeft())  expect still there, about 0.3") }),
+            (2.0, "the mouse gone 3.5 s", { s.note("  card: «\(card())»  expect empty (closed by itself)") }),
             (0.2, "no version written down, but WinEx ran before (an update from before 0.9.22)", {
                 AppDefaults.store.removeObject(forKey: "lastRunVersion")
                 AppDefaults.store.set(false, forKey: "running")
