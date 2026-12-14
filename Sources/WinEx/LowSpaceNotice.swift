@@ -91,30 +91,40 @@ final class LowSpacePopup: NSObject {
     private func sync() {
         guard let warning = LowSpaceMonitor.shared.warning else { return hide() }
         text.stringValue = L("Мало места на диске: свободно %@", SpaceSunburstView.bytes(warning.free))
-        let panel = panel ?? makePanel()
-        panel.contentView?.layoutSubtreeIfNeeded()
-        let size = panel.contentView?.fittingSize ?? NSSize(width: 360, height: 90)
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let area = screen.visibleFrame
-        panel.setFrame(NSRect(x: area.maxX - size.width - 16, y: area.minY + 16, width: size.width, height: size.height), display: true)
-        guard !panel.isVisible else { return }
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.25
-            panel.animator().alphaValue = 1
-        }
+        NoticeCard.show(panel ?? makePanel())
     }
 
-    private func hide() {
-        guard let panel, panel.isVisible else { return }
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.2
-            panel.animator().alphaValue = 0
-        }, completionHandler: { MainActor.assumeIsolated { panel.orderOut(nil) } })
-    }
+    private func hide() { NoticeCard.hide(panel) }
 
     private func makePanel() -> NSPanel {
+        let close = NSButton(title: L("Закрыть"), target: self, action: #selector(dismiss))
+        let analyse = NSButton(title: L("Анализ места"), target: self, action: #selector(analyse))
+        let panel = NoticeCard.makePanel(symbol: "exclamationmark.triangle.fill", tint: .systemYellow, text: text, buttons: [close, analyse])
+        self.panel = panel
+        return panel
+    }
+
+    @objc private func dismiss() { LowSpaceMonitor.shared.dismiss() }
+
+    @objc private func analyse() { open() }
+
+    /// WinEx forward, with the disk's «Анализ места»; the card goes until the disk gets fuller still.
+    private func open() {
+        NSApp.activate()
+        SpaceAnalysisWindowController.show(for: LowSpaceMonitor.shared.disk)
+        LowSpaceMonitor.shared.dismiss()
+    }
+}
+
+/// The look of WinEx's corner cards (low space, updated): a panel over every app, like a system
+/// notification — «WinEx» on top, a symbol and what happened, then the buttons (the last is the
+/// default). Only the buttons act; a click elsewhere on the card neither opens nor closes it.
+@MainActor
+enum NoticeCard {
+    /// The symbol beside the text (to change it on a card already made).
+    static let symbolID = NSUserInterfaceItemIdentifier("noticeSymbol")
+
+    static func makePanel(symbol: String, tint: NSColor, text: NSTextField, buttons: [NSButton]) -> NSPanel {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 90),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .statusBar
@@ -136,25 +146,23 @@ final class LowSpacePopup: NSObject {
         card.layer?.borderWidth = 1
         card.layer?.borderColor = NSColor.white.withAlphaComponent(0.12).cgColor
 
-        // Like a system notification: whose it is (WinEx) on top, then what happened, then the choice
         let appIcon = NSImageView(image: NSApp.applicationIconImage ?? NSImage())
         appIcon.imageScaling = .scaleProportionallyUpOrDown
         let appName = NSTextField(labelWithString: "WinEx")
         appName.font = .systemFont(ofSize: 11, weight: .semibold)
         appName.textColor = .secondaryLabelColor
-        let icon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) ?? NSImage())
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 15, weight: .regular)
-        icon.contentTintColor = .systemYellow
+        icon.contentTintColor = tint
+        icon.identifier = symbolID
         text.font = .systemFont(ofSize: 13, weight: .semibold)
-        let close = NSButton(title: L("Закрыть"), target: self, action: #selector(dismiss))
-        let analyse = NSButton(title: L("Анализ места"), target: self, action: #selector(analyse))
-        analyse.keyEquivalent = "\r"
-        for button in [close, analyse] { button.bezelStyle = .rounded; button.controlSize = .regular }
-        for view in [appIcon, appName, icon, text, close, analyse] as [NSView] {
+        buttons.last?.keyEquivalent = "\r"
+        for button in buttons { button.bezelStyle = .rounded; button.controlSize = .regular }
+        for view in [appIcon, appName, icon, text] + buttons as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             card.addSubview(view)
         }
-        NSLayoutConstraint.activate([
+        var constraints = [
             appIcon.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
             appIcon.topAnchor.constraint(equalTo: card.topAnchor, constant: 11),
             appIcon.widthAnchor.constraint(equalToConstant: 16),
@@ -166,28 +174,47 @@ final class LowSpacePopup: NSObject {
             text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
             text.topAnchor.constraint(equalTo: appIcon.bottomAnchor, constant: 10),
             text.trailingAnchor.constraint(lessThanOrEqualTo: card.trailingAnchor, constant: -16),
-            analyse.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
-            analyse.topAnchor.constraint(equalTo: text.bottomAnchor, constant: 12),
-            analyse.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
-            close.trailingAnchor.constraint(equalTo: analyse.leadingAnchor, constant: -8),
-            close.centerYAnchor.constraint(equalTo: analyse.centerYAnchor),
-            close.leadingAnchor.constraint(greaterThanOrEqualTo: card.leadingAnchor, constant: 14),
             card.widthAnchor.constraint(greaterThanOrEqualToConstant: 340),
-        ])
+        ]
+        // The buttons in a row on the right, the default last
+        var next = card.trailingAnchor, gap: CGFloat = -14
+        for button in buttons.reversed() {
+            constraints.append(button.trailingAnchor.constraint(equalTo: next, constant: gap))
+            constraints.append(button.topAnchor.constraint(equalTo: text.bottomAnchor, constant: 12))
+            constraints.append(button.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12))
+            next = button.leadingAnchor
+            gap = -8
+        }
+        if let first = buttons.first {
+            constraints.append(first.leadingAnchor.constraint(greaterThanOrEqualTo: card.leadingAnchor, constant: 14))
+        }
+        NSLayoutConstraint.activate(constraints)
         panel.contentView = card
-        self.panel = panel
         return panel
     }
 
-    @objc private func dismiss() { LowSpaceMonitor.shared.dismiss() }
+    /// Fades the panel in at the screen's bottom-right corner, `above` points up from the bottom.
+    static func show(_ panel: NSPanel, above: CGFloat = 0) {
+        panel.contentView?.layoutSubtreeIfNeeded()
+        let size = panel.contentView?.fittingSize ?? NSSize(width: 360, height: 90)
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let area = screen.visibleFrame
+        panel.setFrame(NSRect(x: area.maxX - size.width - 16, y: area.minY + 16 + above, width: size.width, height: size.height), display: true)
+        guard !panel.isVisible else { return }
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            panel.animator().alphaValue = 1
+        }
+    }
 
-    @objc private func analyse() { open() }
-
-    /// WinEx forward, with the disk's «Анализ места»; the card goes until the disk gets fuller still.
-    private func open() {
-        NSApp.activate()
-        SpaceAnalysisWindowController.show(for: LowSpaceMonitor.shared.disk)
-        LowSpaceMonitor.shared.dismiss()
+    static func hide(_ panel: NSPanel?) {
+        guard let panel, panel.isVisible else { return }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.2
+            panel.animator().alphaValue = 0
+        }, completionHandler: { MainActor.assumeIsolated { panel.orderOut(nil) } })
     }
 }
 

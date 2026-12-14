@@ -4416,8 +4416,23 @@ enum Scenarios {
         let updated = Updater.shared.tellWhatsNewIfUpdated()
         s.note("  updated: \(updated)  expect true")
         s.note("  again: \(Updater.shared.tellWhatsNewIfUpdated())  expect false (told once)")
+        func card() -> String { UpdatePopup.shared.debugText }
+        func barLeft() -> String {
+            let fill = UpdatePopup.shared.debugBar?.sublayers?.first
+            return String(format: "%.2f", (fill?.presentation()?.value(forKeyPath: "transform.scale.x") as? Double) ?? -1)
+        }
         s.run([
             (0.5, "told", { s.note("  \(Updater.shared.debugUpdateNotice ?? "nothing")  expect «обновлён до версии», «Была версия 0.0.1»") }),
+            (0.6, "the card in the corner", {
+                s.note("  card: «\(card())»  expect «WinEx обновлён до версии 0.3.0»")
+                if let frame = UpdatePopup.shared.debugPanel?.frame, let screen = NSScreen.main?.visibleFrame {
+                    s.note("  corner: right gap \(Int(screen.maxX - frame.maxX)), bottom gap \(Int(frame.minY - screen.minY))  expect 16, 16")
+                }
+                s.note("  bar left: \(barLeft())  expect a little under 1")
+                picture(s, UpdatePopup.shared.debugPanel?.contentView, "update-card")
+            }),
+            (2.4, "halfway", { s.note("  bar left: \(barLeft())  expect about 0.5") }),
+            (2.6, "5 s on", { s.note("  card: «\(card())»  expect empty (closed by itself)") }),
             (0.2, "no version written down, but WinEx ran before (an update from before 0.9.22)", {
                 AppDefaults.store.removeObject(forKey: "lastRunVersion")
                 AppDefaults.store.set(false, forKey: "running")

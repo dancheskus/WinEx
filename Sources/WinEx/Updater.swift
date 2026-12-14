@@ -320,12 +320,16 @@ final class Updater {
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: failedVersion == nil ? L("Все изменения…") : L("Страница релизов…"))
         #if DEBUG
-        if Scenario.isRequested { debugUpdateNotice = alert.messageText + " | " + alert.informativeText; return }
+        if Scenario.isRequested { debugUpdateNotice = alert.messageText + " | " + alert.informativeText }
         #endif
-        // (Once the windows have come back: the note goes over them)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+        // A card in the screen's corner that goes by itself; «Посмотреть изменения» shows the details above
+        // (once the windows have come back: the card goes over them)
+        let open = {
             NSApp.activate()
             if alert.runModal() == .alertSecondButtonReturn, let page { NSWorkspace.shared.open(page) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            UpdatePopup.shared.show(alert.messageText, failed: failedVersion != nil, open: open)
         }
     }
 
