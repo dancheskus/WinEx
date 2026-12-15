@@ -2312,6 +2312,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
         updateStatus()
+        // A cut-off name or date shows in full over the row when the mouse rests on it, past the
+        // window's edge if need be (to the left when the screen ends on the right) — as in Finder
+        text.allowsExpansionToolTips = true
     }
 
     func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
