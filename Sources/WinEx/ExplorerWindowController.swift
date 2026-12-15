@@ -185,6 +185,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         breadcrumbs.onNavigate = { [weak self] url in self?.navigate(to: url) }
         breadcrumbs.onEdit = { [weak self] in self?.focusPathField(nil) }
         breadcrumbs.contextMenu = { [weak self] in self?.addressMenu() }
+        watchClicksAwayFromFields()
         addressCapsule = ToolbarCapsule(height: height, views: [addressArea], padding: 14)
         let refreshCapsule = ToolbarCapsule(height: height, views: [refreshButton], round: true)
         let viewCapsule = ToolbarCapsule(height: height, views: [viewModeButton], padding: 6)
@@ -1345,7 +1346,34 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     func controlTextDidBeginEditing(_ obj: Notification) {
-        if (obj.object as? NSTextField) === pathField { addressCapsule.isFocused = true }
+        guard (obj.object as? NSTextField) === pathField else { return }
+        addressCapsule.isFocused = true
+    }
+
+    private var clickAwayMonitor: Any?
+
+    /// While a path or a search is typed, a click anywhere else in the window (empty space
+    /// included, which takes no focus of its own) lets the field go, as Esc does; an empty search
+    /// then folds back to its circle. The click itself still goes on.
+    private func watchClicksAwayFromFields() {
+        guard clickAwayMonitor == nil else { return }
+        clickAwayMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] event in
+            guard let self, let window = self.window, event.window === window else { return event }
+            for (field, area) in [(self.pathField, self.addressCapsule), (self.searchField, self.searchField)] as [(NSTextField, NSView)]
+            where field.currentEditor() != nil {
+                if !area.bounds.contains(area.convert(event.locationInWindow, from: nil)) {
+                    window.makeFirstResponder(self.fileList.focusView)
+                }
+            }
+            return event
+        }
+    }
+
+    private func stopWatchingClicksAwayFromFields() {
+        if let monitor = clickAwayMonitor { NSEvent.removeMonitor(monitor) }
+        clickAwayMonitor = nil
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
@@ -1616,6 +1644,7 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         if !AppDelegate.shared.isTerminating { rememberPlacement() }
         if !AppDelegate.shared.isTerminating && !mergedAway { AppDelegate.shared.noteClosedWindow(self) }
         customizer?.close()
+        stopWatchingClicksAwayFromFields()
         fileList.stopWatching()
         AppDelegate.shared.windowControllerDidClose(self)
         Self.forgetUnshownArchives()
