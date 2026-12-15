@@ -266,6 +266,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.setDraggingSourceOperationMask(.every, forLocal: false)  // as Finder (the Dock keeps a folder dropped on it)
         tableView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: true)
         tableView.registerForDraggedTypes(FileDrop.types)
+        // Where a drop goes is shown by FileTableView itself: AppKit's own marks first lit up the
+        // row it proposed, then the one chosen — they flickered under the dragged item
+        tableView.draggingDestinationFeedbackStyle = .none
         tableView.onOpen = { [weak self] in self?.openSelected(nil) }
         tableView.onGoUp = { [weak self] in
             guard let self else { return }
@@ -1992,18 +1995,26 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        let table = tableView as? FileTableView
         if isInArchive {
             tableView.setDropRow(-1, dropOperation: .on)
-            return archiveDropOperation(info)
+            let operation = archiveDropOperation(info)
+            table?.showDropTarget(operation == [] ? nil : -1)
+            return operation
         }
         // Onto a folder row: into that folder; anywhere else: into the current folder
         if dropOperation == .on, let index = groups.index(forRow: row), items.indices.contains(index), items[index].isFolder {
             let operation = FileDrop.operation(for: info, into: items[index].url)
-            if operation != [] { return operation }
+            if operation != [] {
+                table?.showDropTarget(row)
+                return operation
+            }
         }
-        guard let directory else { return [] }
+        guard let directory else { table?.showDropTarget(nil); return [] }
         tableView.setDropRow(-1, dropOperation: .on)
-        return FileDrop.operation(for: info, into: directory)
+        let operation = FileDrop.operation(for: info, into: directory)
+        table?.showDropTarget(operation == [] ? nil : -1)
+        return operation
     }
 
     func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
@@ -2019,8 +2030,104 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         return FileDrop.perform(info, into: directory)
     }
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        FileRowView()
+    }
+
+    func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+        guard let table = tableView as? FileTableView else { return }
+        // (Rows scrolled into view during a drag: emphasis may be set before they're in the table)
+        if table.isDraggingRows { rowView.isEmphasized = false }
+        (rowView as? FileRowView)?.isDropTarget = table.dropTarget == row
+    }
+
+    /// What's seen under the mouse while dragging: an item's icon and name only, as in Finder —
+    /// the table's own picture is the whole row, every column, and went far out of the window.
+    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
+                   willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+        // The rows taken turn grey while they're dragged, as in Finder
+        (tableView as? FileTableView)?.isDraggingRows = true
+        let nameColumn = tableView.column(withIdentifier: .init("name"))
+        guard nameColumn >= 0 else { return }
+        let rows = Array(rowIndexes)
+        session.enumerateDraggingItems(options: [], for: tableView, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, index, _ in
+            guard rows.indices.contains(index),
+                  let cell = tableView.view(atColumn: nameColumn, row: rows[index], makeIfNecessary: true) as? NSTableCellView else { return }
+            item.draggingFrame = tableView.frameOfCell(atColumn: nameColumn, row: rows[index])
+            let components = Self.dragComponents(of: cell)
+            item.imageComponentsProvider = { components }
+        }
+        // Several items fly from their rows into a tight list under the mouse, with their count
+        // on a badge — as in Finder; on a cancelled drop they fly back
+        if rows.count > 1 { session.draggingFormation = .list }
+    }
+
+    /// An item's icon, and its name white on an accent-coloured capsule — Finder's look. One picture,
+    /// drawn once into pixels, under a key of our own: with AppKit's .icon and .label keys (and a
+    /// picture drawn anew whenever asked) the dragged item kept changing — at times a dark plate
+    /// came up behind it, at times not — and flickered while it crossed the rows.
+    private static func dragComponents(of cell: NSTableCellView) -> [NSDraggingImageComponent] {
+        var iconFrame: NSRect?
+        var icon: NSImage?
+        if let imageView = cell.imageView, let image = imageView.image {
+            icon = image
+            iconFrame = cell.convert(imageView.bounds, from: imageView)
+        }
+        var labelFrame: NSRect?
+        var text: NSAttributedString?
+        let padX: CGFloat = 6, padY: CGFloat = 1
+        if let field = cell.textField, !field.stringValue.isEmpty {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
+            let name = NSAttributedString(string: field.stringValue, attributes: [
+                .font: field.font ?? .systemFont(ofSize: NSFont.systemFontSize),
+                .foregroundColor: NSColor.white,
+                .paragraphStyle: paragraph,
+            ])
+            let fieldFrame = cell.convert(field.bounds, from: field)
+            let x = fieldFrame.minX - padX
+            let textSize = name.size()
+            let width = min(ceil(textSize.width) + padX * 2, max(cell.bounds.width - x, padX * 2))
+            let height = ceil(textSize.height) + padY * 2
+            labelFrame = NSRect(x: x, y: (fieldFrame.midY - height / 2).rounded(), width: width, height: height)
+            text = name
+        }
+        guard let union = [iconFrame, labelFrame].compactMap({ $0 }).reduce(nil, { (sum: NSRect?, r) in sum?.union(r) ?? r }),
+              union.width > 0, union.height > 0 else { return [] }
+        // A frame of the cell → the same place in the picture (drawn bottom-up)
+        func local(_ r: NSRect) -> NSRect {
+            NSRect(x: r.minX - union.minX, y: cell.isFlipped ? union.maxY - r.maxY : r.minY - union.minY,
+                   width: r.width, height: r.height)
+        }
+        let scale = cell.window?.backingScaleFactor ?? 2
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(ceil(union.width * scale)),
+                                            pixelsHigh: Int(ceil(union.height * scale)), bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                            bytesPerRow: 0, bitsPerPixel: 0) else { return [] }
+        bitmap.size = union.size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        cell.effectiveAppearance.performAsCurrentDrawingAppearance {
+            if let icon, let iconFrame { icon.draw(in: local(iconFrame)) }
+            if let text, let labelFrame {
+                let box = local(labelFrame)
+                NSColor.controlAccentColor.setFill()
+                NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2).fill()
+                text.draw(in: box.insetBy(dx: padX, dy: padY))
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        let picture = NSImage(size: union.size)
+        picture.addRepresentation(bitmap)
+        let component = NSDraggingImageComponent(key: NSDraggingItem.ImageComponentKey("dev.winex.drag-item"))
+        component.contents = picture
+        component.frame = union
+        return [component]
+    }
+
     func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession,
                    endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        (tableView as? FileTableView)?.isDraggingRows = false
         DockStacks.dragEnded(session, at: screenPoint, operation: operation)
         // Dropped on the Trash in the Dock
         if operation == .delete {
@@ -2205,6 +2312,9 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
         cell.identifier = .init(identifier)
         let text = NSTextField(labelWithString: "")
         text.lineBreakMode = .byTruncatingTail
+        // A cut-off name or date shows in full over the row when the mouse rests on it, past the
+        // window's edge if need be (to the left when the screen ends on the right) — as in Finder
+        text.allowsExpansionToolTips = true
         text.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(text)
         cell.textField = text
@@ -2312,9 +2422,6 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
         updateStatus()
-        // A cut-off name or date shows in full over the row when the mouse rests on it, past the
-        // window's edge if need be (to the left when the screen ends on the right) — as in Finder
-        text.allowsExpansionToolTips = true
     }
 
     func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
@@ -2425,7 +2532,104 @@ final class FileListViewController: NSViewController, NSTableViewDataSource, NST
 }
 
 /// Explorer-style keys: Return opens, Backspace goes up a level. ⌘+wheel / pinch changes the view.
+/// A row of the file list: its selection stays grey while rows are dragged from the list,
+/// even when the drag comes back over the list (AppKit turns it blue again then).
+final class FileRowView: NSTableRowView {
+    override var isEmphasized: Bool {
+        get { super.isEmphasized }
+        set { super.isEmphasized = newValue && (superview as? FileTableView)?.isDraggingRows != true }
+    }
+
+    /// A folder the dragged files would go into: lit up like a selected row, as in Finder.
+    var isDropTarget = false {
+        didSet {
+            guard isDropTarget != oldValue else { return }
+            needsDisplay = true
+            for case let cell as NSTableCellView in subviews {
+                cell.backgroundStyle = isDropTarget ? .emphasized : interiorBackgroundStyle
+            }
+        }
+    }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        super.drawBackground(in: dirtyRect)
+        guard isDropTarget else { return }
+        NSColor.selectedContentBackgroundColor.setFill()
+        bounds.fill()
+    }
+}
+
+/// The accent frame around the list while a drop would go into the folder shown (Finder's). Takes no clicks.
+final class DropFrameView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let frame = NSBezierPath(rect: bounds.insetBy(dx: 1.5, dy: 1.5))
+        frame.lineWidth = 3
+        NSColor.selectedContentBackgroundColor.setStroke()
+        frame.stroke()
+    }
+}
+
 final class FileTableView: NSTableView {
+    /// Where a drag over the list would drop: a folder's row (lit up), -1 for the folder shown
+    /// (the list framed), nil for nowhere.
+    private(set) var dropTarget: Int?
+    private var dropFrame: DropFrameView?
+
+    /// AppKit's table re-laid the dragged items out (its own frames, animated) whenever the row
+    /// under the mouse changed: the dragged item jumped back and forth over the middle of rows.
+    /// The items keep the pictures and places they started with.
+    override func updateDraggingItemsForDrag(_ sender: NSDraggingInfo?) {}
+
+    func showDropTarget(_ row: Int?) {
+        guard row != dropTarget else { return }
+        if let old = dropTarget, old >= 0, old < numberOfRows {
+            (rowView(atRow: old, makeIfNecessary: false) as? FileRowView)?.isDropTarget = false
+        }
+        dropTarget = row
+        if let row, row >= 0, row < numberOfRows {
+            (rowView(atRow: row, makeIfNecessary: false) as? FileRowView)?.isDropTarget = true
+        }
+        if row == -1, let scrollView = enclosingScrollView {
+            let frame = dropFrame ?? DropFrameView()
+            if frame.superview !== scrollView {
+                frame.autoresizingMask = [.width, .height]
+                scrollView.addSubview(frame, positioned: .above, relativeTo: nil)
+            }
+            frame.frame = scrollView.bounds
+            dropFrame = frame
+        } else {
+            dropFrame?.removeFromSuperview()
+        }
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        if NSTableView.instancesRespond(to: #selector(NSDraggingDestination.draggingExited(_:))) { super.draggingExited(sender) }
+        showDropTarget(nil)
+    }
+
+    // (NSTableView itself has no draggingEnded: — calling super's crashed the app — and may lack
+    // concludeDragOperation:, so super is asked only if it has them)
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        if NSTableView.instancesRespond(to: #selector(NSDraggingDestination.draggingEnded(_:))) { super.draggingEnded(sender) }
+        showDropTarget(nil)
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        if NSTableView.instancesRespond(to: #selector(NSDraggingDestination.concludeDragOperation(_:))) { super.concludeDragOperation(sender) }
+        showDropTarget(nil)
+    }
+
+    /// Rows are being dragged from here: their selection is shown grey until the mouse is let go, as in Finder.
+    var isDraggingRows = false {
+        didSet {
+            guard isDraggingRows != oldValue else { return }
+            let emphasized = !isDraggingRows && window?.isKeyWindow == true && window?.firstResponder === self
+            enumerateAvailableRowViews { rowView, _ in rowView.isEmphasized = emphasized }
+        }
+    }
+
     var onQuickLook: (() -> Void)?
     var onRename: (() -> Void)?
     var onOpen: (() -> Void)?
