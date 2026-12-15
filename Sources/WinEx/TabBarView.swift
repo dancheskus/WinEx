@@ -198,8 +198,8 @@ final class TabBarView: NSView {
 
     // MARK: - Places dragged from the sidebar
 
-    /// A place from the sidebar opens in the tab it's dropped on, or in a new tab when dropped
-    /// between tabs (a bar marks where) or past them.
+    /// A place from the sidebar opens in a new tab when dropped between tabs (a bar marks where)
+    /// or past them; a tab itself doesn't take it (it isn't lit up).
     private enum PlaceDrop: Equatable {
         case tab(Int)
         case newTab(at: Int)
@@ -263,6 +263,7 @@ final class TabBarView: NSView {
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         if sidebarLocation(sender) != nil {
+            guard case .newTab = placeDrop(at: sender) else { showPlaceDrop(nil); return [] }
             showPlaceDrop(placeDrop(at: sender))
             return .move  // (all the sidebar offers in the app)
         }
@@ -287,6 +288,7 @@ final class TabBarView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { showPlaceDrop(nil) }
         if let url = sidebarLocation(sender) {
+            guard case .newTab = placeDrop(at: sender) else { return false }
             openPlace(url, placeDrop(at: sender))
             return true
         }
