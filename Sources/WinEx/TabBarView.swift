@@ -12,7 +12,7 @@ final class TabBarView: NSView {
     weak var controller: ExplorerWindowController?
 
     private var itemViews: [TabItemView] = []
-    private let addButton = NSButton()
+    private let addButton = HoverCircleButton()
     /// While reordering: index of the dragged tab and its current x.
     private var dragState: (index: Int, x: CGFloat)?
     /// A tab dragged in from another window, shown in the strip before the drop (Chrome).
@@ -30,6 +30,11 @@ final class TabBarView: NSView {
         addButton.action = #selector(addTab(_:))
         addButton.toolTip = L("Новая вкладка (⌘T)")
         addSubview(addButton)
+        registerForDraggedTypes(FileDrop.types + [FileDrop.sidebarLocation])
+        insertionMark.wantsLayer = true
+        insertionMark.layer?.cornerRadius = 1.5
+        insertionMark.isHidden = true
+        addSubview(insertionMark)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -152,6 +157,172 @@ final class TabBarView: NSView {
         let local = convert(window.convertPoint(fromScreen: point), from: nil)
         let index = Int((local.x / tabWidth).rounded())
         return min(max(index, 0), itemViews.count)
+    }
+
+    // MARK: - Files dropped on a tab
+
+    /// The tab files are dragged over (lit up), and the timer that brings it forward if the
+    /// drag stays on it — as Finder's tabs do.
+    private weak var dropTab: TabItemView?
+    private var springTimer: Timer?
+    private static let springDelay: TimeInterval = 0.8
+
+    /// The folder a tab shows, if files can go there: a folder, or the Trash.
+    private func dropDestination(ofTabAt index: Int) -> Location? {
+        guard let controller, controller.tabs.indices.contains(index) else { return nil }
+        switch controller.tabs[index].location {
+        case .folder(let url) where url.isFileURL && url.isBrowsableDirectory: return .folder(url)
+        case .trash: return .trash
+        default: return nil
+        }
+    }
+
+    private func tabIndex(under info: NSDraggingInfo) -> Int? {
+        let point = convert(info.draggingLocation, from: nil)
+        return itemViews.firstIndex { $0.frame.contains(point) }
+    }
+
+    private func dropOperation(_ info: NSDraggingInfo, onTabAt index: Int) -> NSDragOperation {
+        switch dropDestination(ofTabAt: index) {
+        case .folder(let url)?:
+            return FileDrop.operation(for: info, into: url)
+        case .trash?:
+            let urls = FileDrop.urls(info)
+            guard !urls.isEmpty, info.draggingPasteboard.types?.contains(FileDrop.sidebarPlace) != true,
+                  !urls.contains(where: { Places.isTrash($0.deletingLastPathComponent()) }) else { return [] }
+            return .move
+        default:
+            return []
+        }
+    }
+
+    // MARK: - Places dragged from the sidebar
+
+    /// A place from the sidebar opens in the tab it's dropped on, or in a new tab when dropped
+    /// between tabs (a bar marks where) or past them.
+    private enum PlaceDrop: Equatable {
+        case tab(Int)
+        case newTab(at: Int)
+    }
+
+    private let insertionMark = NSView()
+
+    private func sidebarLocation(_ info: NSDraggingInfo) -> URL? {
+        info.draggingPasteboard.string(forType: FileDrop.sidebarLocation).flatMap(URL.init(string:))
+    }
+
+    /// Files dragged that are all folders (or disks): they can open in tabs.
+    private func foldersToOpen(_ info: NSDraggingInfo) -> [URL]? {
+        let urls = FileDrop.urls(info)
+        return !urls.isEmpty && urls.allSatisfy(\.isBrowsableDirectory) ? urls : nil
+    }
+
+    private func placeDrop(at info: NSDraggingInfo) -> PlaceDrop {
+        let point = convert(info.draggingLocation, from: nil)
+        guard let index = itemViews.firstIndex(where: { $0.frame.minX <= point.x && point.x < $0.frame.maxX }) else {
+            return point.x < 0 ? .newTab(at: 0) : .newTab(at: itemViews.count)
+        }
+        // Near a tab's sides: between it and its neighbour
+        let frame = itemViews[index].frame
+        let edge = min(14, frame.width * 0.2)
+        if point.x < frame.minX + edge { return .newTab(at: index) }
+        if point.x >= frame.maxX - edge { return .newTab(at: index + 1) }
+        return .tab(index)
+    }
+
+    private func showPlaceDrop(_ drop: PlaceDrop?) {
+        if case .tab(let index)? = drop {
+            setDropTab(itemViews[index], springLoaded: false)
+            itemViews[index].dropOperation = .move
+        } else {
+            setDropTab(nil)
+        }
+        guard case .newTab(let index)? = drop else { insertionMark.isHidden = true; return }
+        let x = index < itemViews.count ? frameForTab(at: index).minX : frameForTab(at: max(itemViews.count - 1, 0)).maxX
+        let tab = frameForTab(at: 0)
+        insertionMark.frame = NSRect(x: max(0, x - 1.5), y: tab.minY + 3, width: 3, height: tab.height - 6)
+        insertionMark.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        insertionMark.isHidden = false
+    }
+
+    private func openPlace(_ url: URL, _ drop: PlaceDrop) {
+        guard let controller else { return }
+        switch drop {
+        case .tab(let index):
+            controller.selectTab(at: index)
+            controller.navigate(to: url)
+        case .newTab(let index):
+            controller.addTab(url: url)
+            controller.moveTab(from: controller.selectedIndex, to: min(index, controller.tabs.count - 1))
+        }
+    }
+
+    // MARK: - Dragging destination
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if sidebarLocation(sender) != nil {
+            showPlaceDrop(placeDrop(at: sender))
+            return .move  // (all the sidebar offers in the app)
+        }
+        // Folders (from the file list, another window, Finder) between tabs or past them: opened in new tabs
+        let drop = placeDrop(at: sender)
+        if case .newTab = drop, foldersToOpen(sender) != nil, sender.draggingSourceOperationMask.contains(.generic) {
+            showPlaceDrop(drop)
+            return .generic
+        }
+        insertionMark.isHidden = true
+        guard let index = tabIndex(under: sender) else { setDropTab(nil); return [] }
+        let view = itemViews[index]
+        if view !== dropTab { setDropTab(view) }
+        let operation = dropOperation(sender, onTabAt: index)
+        view.dropOperation = operation
+        return operation
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { showPlaceDrop(nil) }
+    override func draggingEnded(_ sender: NSDraggingInfo) { showPlaceDrop(nil) }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { showPlaceDrop(nil) }
+        if let url = sidebarLocation(sender) {
+            openPlace(url, placeDrop(at: sender))
+            return true
+        }
+        if case .newTab(let index) = placeDrop(at: sender), let folders = foldersToOpen(sender),
+           sender.draggingSourceOperationMask.contains(.generic) {
+            for (offset, folder) in folders.enumerated() { openPlace(folder, .newTab(at: index + offset)) }
+            return true
+        }
+        guard let index = tabIndex(under: sender), dropOperation(sender, onTabAt: index) != [] else { return false }
+        switch dropDestination(ofTabAt: index) {
+        case .folder(let url)?: return FileDrop.perform(sender, into: url)
+        case .trash?: FileOps.trash(FileDrop.urls(sender)); return true
+        default: return false
+        }
+    }
+
+    private func setDropTab(_ view: TabItemView?, springLoaded: Bool = true) {
+        guard view !== dropTab else { return }
+        dropTab?.dropOperation = nil
+        dropTab = view
+        springTimer?.invalidate()
+        springTimer = nil
+        guard let view else { return }
+        view.dropOperation = []
+        guard springLoaded else { return }
+        // Held over a tab that isn't in front: it comes forward, to drop into its list
+        let timer = Timer(timeInterval: Self.springDelay, repeats: false) { [weak self, weak view] _ in
+            MainActor.assumeIsolated {
+                guard let self, let view, view === self.dropTab,
+                      let index = self.itemViews.firstIndex(where: { $0 === view }) else { return }
+                self.controller?.selectTab(at: index)
+            }
+        }
+        // (A drag runs the event-tracking mode: a timer of the default one would wait for the drop)
+        RunLoop.main.add(timer, forMode: .common)
+        springTimer = timer
     }
 
     // MARK: - Mouse
@@ -296,9 +467,15 @@ final class TabItemView: NSView {
         didSet { needsDisplay = true; label.textColor = isSelected ? .labelColor : .secondaryLabelColor }
     }
 
+    /// Files are dragged over this tab: nil when not; the operation a drop would do ([] when
+    /// they can't go there).
+    var dropOperation: NSDragOperation? {
+        didSet { if dropOperation != oldValue { needsDisplay = true } }
+    }
+
     private let label = NSTextField(labelWithString: "")
     private let iconView = PlainImageView()
-    private let closeButton = NSButton()
+    private let closeButton = HoverCircleButton()
 
     init(tabID: UUID) {
         self.tabID = tabID
@@ -330,10 +507,10 @@ final class TabItemView: NSView {
         super.layout()
         let midY = bounds.midY
         iconView.frame = NSRect(x: 10, y: midY - 8, width: 16, height: 16)
-        closeButton.frame = NSRect(x: bounds.width - 26, y: midY - 8, width: 16, height: 16)
+        closeButton.frame = NSRect(x: bounds.width - 28, y: midY - 10, width: 20, height: 20)
         let labelHeight = label.intrinsicContentSize.height
         label.frame = NSRect(x: 32, y: midY - labelHeight / 2,
-                             width: max(0, closeButton.frame.minX - 36), height: labelHeight)
+                             width: max(0, closeButton.frame.minX - 34), height: labelHeight)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -343,10 +520,21 @@ final class TabItemView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 0), xRadius: 9, yRadius: 9)
+        // Files dragged over it that can go there: lit up in the accent colour, ringed
+        if let dropOperation, dropOperation != [] {
+            NSColor.controlAccentColor.withAlphaComponent(0.28).setFill()
+            pill.fill()
+            let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 1), xRadius: 8, yRadius: 8)
+            ring.lineWidth = 2
+            NSColor.controlAccentColor.setStroke()
+            ring.stroke()
+            return
+        }
         // macOS 26 tabs: a soft pill for the selected one, a lighter one under the mouse
         guard isSelected || hovering else { return }
         (isSelected ? NSColor.labelColor.withAlphaComponent(0.12) : NSColor.labelColor.withAlphaComponent(0.05)).setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 0), xRadius: 9, yRadius: 9).fill()
+        pill.fill()
     }
 
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
@@ -354,11 +542,97 @@ final class TabItemView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
+    /// Picks the hover back up if an entered was missed
+    override func mouseMoved(with event: NSEvent) { hovering = true }
+
+    /// Tabs move under a still mouse (one opened, closed or dragged), and no entered or exited
+    /// comes then: look where the mouse really is.
+    private func refreshHover() {
+        guard let window, window.isKeyWindow, !isHiddenOrHasHiddenAncestor else { hovering = false; return }
+        hovering = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        refreshHover()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        refreshHover()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refreshHover()
+    }
+}
+
+/// A tab's ✕ and the new-tab +: like Chrome's, a round patch shows up behind it while the mouse is over it,
+/// a little darker while it's pressed.
+final class HoverCircleButton: NSButton {
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+
+    override var isHighlighted: Bool { didSet { needsDisplay = true } }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func mouseMoved(with event: NSEvent) { hovering = true }
+
+    /// The button can move out from under a still mouse (the + after a new tab, a ✕ after its tab
+    /// closes), and no mouseExited comes then: look where the mouse really is.
+    private func refreshHover() {
+        guard let window, window.isKeyWindow, !isHiddenOrHasHiddenAncestor else { hovering = false; return }
+        hovering = bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        refreshHover()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)  // returns once the click is over and the action has run
+        DispatchQueue.main.async { [weak self] in self?.refreshHover() }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refreshHover()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if hovering || isHighlighted {
+            NSColor.labelColor.withAlphaComponent(isHighlighted ? 0.22 : 0.12).setFill()
+            NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
+        }
+        // The symbol is drawn here, centred on the circle to the pixel: NSButton's own drawing
+        // put it a little off the circle's middle.
+        guard let image else { return }
+        let size = image.size
+        let rect = backingAlignedRect(NSRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
+                                             width: size.width, height: size.height),
+                                      options: .alignAllEdgesNearest)
+        let color: NSColor = hovering || isHighlighted ? .labelColor : .secondaryLabelColor
+        let tinted = NSImage(size: size, flipped: false) { box in
+            image.draw(in: box)
+            color.set()
+            box.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.draw(in: rect)
+    }
 }
 
 /// Where a window was grabbed, kept under the mouse while it's dragged: measured from its top

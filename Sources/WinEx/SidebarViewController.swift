@@ -442,8 +442,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard let item = item as? Item else { return nil }
         let isFavorite = section(of: item)?.kind == .favorites
         let isFolder = item.url.isFileURL && FileManager.default.fileExists(atPath: item.url.path)
-        guard isFavorite || isFolder else { return nil }
+        // Opened in a tab when dropped on the tab strip
+        let opensInTab = item.action == nil && Location(item.url).isBrowsable
+        guard isFavorite || isFolder || opensInTab else { return nil }
         let pasteboardItem = NSPasteboardItem()
+        if opensInTab { pasteboardItem.setString(item.url.absoluteString, forType: FileDrop.sidebarLocation) }
         if isFavorite { pasteboardItem.setString(SidebarConfig.key(item.url), forType: Self.favoriteType) }
         if isFolder {
             pasteboardItem.setString(item.url.absoluteString, forType: .fileURL)

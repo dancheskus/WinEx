@@ -610,6 +610,9 @@ enum FileDrop {
     /// nothing when the files are already there or a folder would go into itself.
     /// A place dragged from the sidebar: dropped into a folder it's an alias there, never moved.
     static let sidebarPlace = NSPasteboard.PasteboardType("dev.winex.sidebar-place")
+    /// Any place or favourite dragged from the sidebar (Этот Mac, the Trash, a tag too): its URL,
+    /// for the tab strip to open it in a tab.
+    static let sidebarLocation = NSPasteboard.PasteboardType("dev.winex.sidebar-location")
 
     static func operation(for info: NSDraggingInfo, into directory: URL) -> NSDragOperation {
         let urls = urls(info)
