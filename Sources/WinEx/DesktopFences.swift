@@ -910,3 +910,71 @@ final class FencePassThroughView: NSView {
 final class FencePassThroughImageView: PlainImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
+
+/// Where the fences shown on a monitor go so none covers another — needed when they don't all fit
+/// where they are (an arrangement from a bigger monitor shown on a smaller one). In order, each
+/// stays where it is if nothing's there; otherwise it moves, whole, to the nearest free spot; with
+/// no spot big enough anywhere, it's shown smaller (its icons scroll) in the biggest one there is.
+/// Only when not even the smallest fence fits anywhere does it stay on top of another.
+enum FenceRoom {
+    /// Where a fence may go: its left and top edges, its width and height, all inside `bounds`.
+    struct Spots {
+        var xs: [CGFloat]
+        var ys: [CGFloat]
+        var widths: [CGFloat]
+        var heights: [CGFloat]
+        var bounds: NSRect
+    }
+
+    struct Item {
+        var frame: NSRect
+        /// Kept off `blocked` (widgets) even where it is; otherwise only a fence that moves avoids them.
+        var avoidsBlocked = true
+    }
+
+    /// The frames, in the items' order. `spacing`: how far apart two fences stay (negative: they
+    /// may come that close into each other, as fences on the grid touching cells do).
+    static func place(_ items: [Item], blocked: [NSRect], spots: Spots, spacing: CGFloat) -> [NSRect] {
+        var placed: [NSRect] = []
+        func clashes(_ rect: NSRect, with others: [NSRect]) -> Bool {
+            others.contains { $0.insetBy(dx: -spacing, dy: -spacing).intersects(rect) }
+        }
+        let inside = spots.bounds.insetBy(dx: -0.5, dy: -0.5)
+        var result: [NSRect] = []
+        for item in items {
+            let frame = item.frame
+            if !clashes(frame, with: placed + (item.avoidsBlocked ? blocked : [])) {
+                result.append(frame)
+                placed.append(frame)
+                continue
+            }
+            // Its own size first, then smaller ones, the biggest first
+            var sizes = [frame.size]
+            for w in spots.widths where w <= frame.width {
+                for h in spots.heights where h <= frame.height && (w, h) != (frame.width, frame.height) {
+                    sizes.append(NSSize(width: w, height: h))
+                }
+            }
+            sizes = [sizes[0]] + sizes.dropFirst().sorted { $0.width * $0.height > $1.width * $1.height }
+            let taken = placed + blocked
+            var best: NSRect?
+            for size in sizes {
+                var bestDistance = CGFloat.greatestFiniteMagnitude
+                for y in spots.ys {
+                    for x in spots.xs {
+                        let candidate = NSRect(x: x, y: y, width: size.width, height: size.height)
+                        let distance = hypot(x - frame.minX, y - frame.minY)
+                        guard distance < bestDistance, inside.contains(candidate), !clashes(candidate, with: taken) else { continue }
+                        bestDistance = distance
+                        best = candidate
+                    }
+                }
+                if best != nil { break }
+            }
+            let chosen = best ?? frame
+            result.append(chosen)
+            placed.append(chosen)
+        }
+        return result
+    }
+}

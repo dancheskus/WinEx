@@ -1958,7 +1958,7 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
         for fence in layout.fences where fence.screenID == here.id { own.append(("fence:" + fence.id, fence.frame)) }
         var obstacles = widgetRects
         if let recorded, recorded != here.frame.size, recorded.width > 0, recorded.height > 0 {
-            let offsets = ScreenAnchoring.offsets(for: own.map(\.rect), from: recorded, to: here.frame.size, obstacles: widgetRects)
+            let offsets = fittedInIconArea(own, ScreenAnchoring.offsets(for: own.map(\.rect), from: recorded, to: here.frame.size, obstacles: widgetRects))
             for (entry, offset) in zip(own, offsets) {
                 guestShift[entry.key] = offset
                 obstacles.append(entry.rect.offsetBy(dx: offset.dx, dy: offset.dy))
@@ -1982,11 +1982,34 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
         }
         for (id, entries) in guests {
             guard let home = layout.size(ofScreen: id) else { continue }
-            let offsets = ScreenAnchoring.offsets(for: entries.map(\.rect), from: home, to: here.frame.size, obstacles: obstacles)
+            let offsets = fittedInIconArea(entries, ScreenAnchoring.offsets(for: entries.map(\.rect), from: home, to: here.frame.size, obstacles: obstacles))
             for (entry, offset) in zip(entries, offsets) {
                 guestShift[entry.key] = offset
                 obstacles.append(entry.rect.offsetBy(dx: offset.dx, dy: offset.dy))
             }
+        }
+    }
+
+    /// `ScreenAnchoring` keeps things inside the monitor, but fences are shown inside the icon area
+    /// (below the menu bar, above the Dock): each group (what moved by the same offset) moves, whole,
+    /// so its fences are inside it too — top and left first if it's bigger. Otherwise each fence
+    /// would be pushed in on its own, onto the one below or beside it.
+    private func fittedInIconArea(_ entries: [(key: String, rect: CGRect)], _ offsets: [CGVector]) -> [CGVector] {
+        guard let area = screens.first?.iconArea else { return offsets }
+        func group(_ offset: CGVector) -> String { "\(offset.dx) \(offset.dy)" }
+        var boxes: [String: CGRect] = [:]
+        for (entry, offset) in zip(entries, offsets) where entry.key.hasPrefix("fence:") {
+            boxes[group(offset), default: .null] = boxes[group(offset), default: .null].union(entry.rect.offsetBy(dx: offset.dx, dy: offset.dy))
+        }
+        func shift(_ start: CGFloat, _ end: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+            if start < low { return low - start }
+            if end > high { return max(high - end, low - start) }
+            return 0
+        }
+        return offsets.map { offset in
+            guard let box = boxes[group(offset)] else { return offset }
+            return CGVector(dx: offset.dx + shift(box.minX, box.maxX, area.minX, area.maxX),
+                            dy: offset.dy + shift(box.minY, box.maxY, area.minY, area.maxY))
         }
     }
 
@@ -2015,42 +2038,47 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
         layout.fences = fences
     }
 
-    /// Fences of a monitor that isn't connected, shown here for now: where they go so they don't
-    /// cover this monitor's own fences (their stored place is kept for when the monitor returns).
+    /// Fences shown away from their stored place (another monitor's, or this one's at another
+    /// size), where they go so they don't cover each other or the widgets — their stored place is
+    /// kept for when the monitor (or its size) returns. On the grid `placeFencesOnGrid` does this.
     private var displacedFrames: [String: NSRect] = [:]
 
     private func placeDisplacedFences() {
         displacedFrames = [:]
-        guard let area = screens.first?.iconArea else { return }
-        let here = screens.first?.id
-        let fences = myFences
-        var taken = fences.filter { $0.screenID == here }.map { visibleFrame(of: $0, whole: true).insetBy(dx: -FenceSnap.gap, dy: -FenceSnap.gap) }
-        for fence in fences where fence.screenID != here {
-            var frame = visibleFrame(of: fence, whole: true)
-            if taken.contains(where: { $0.intersects(frame) }) {
-                // The nearest free spot, scanning the monitor in steps
-                var best: NSRect?
-                var bestDistance = CGFloat.greatestFiniteMagnitude
-                let step: CGFloat = 24
-                var y = area.minY + FenceSnap.gap
-                while y + frame.height <= area.maxY - FenceSnap.gap {
-                    var x = area.minX + FenceSnap.gap
-                    while x + frame.width <= area.maxX - FenceSnap.gap {
-                        let candidate = NSRect(x: x, y: y, width: frame.width, height: frame.height)
-                        if !taken.contains(where: { $0.intersects(candidate) }) {
-                            let distance = hypot(candidate.minX - frame.minX, candidate.minY - frame.minY)
-                            if distance < bestDistance { bestDistance = distance; best = candidate }
-                        }
-                        x += step
-                    }
-                    y += step
-                }
-                // No room at all: cascaded, at least not exactly on top
-                frame = best ?? frame.offsetBy(dx: CGFloat(displacedFrames.count + 1) * 30, dy: CGFloat(displacedFrames.count + 1) * 30)
-                displacedFrames[fence.id] = frame
-            }
-            taken.append(frame.insetBy(dx: -FenceSnap.gap, dy: -FenceSnap.gap))
+        guard !fencesOnGrid, let area = screens.first?.iconArea else { return }
+        let fences = fencesInPlacingOrder()
+        let gap = FenceSnap.gap, step: CGFloat = 24
+        let minimum = fenceMinimumSize
+        let spots = FenceRoom.Spots(
+            xs: Array(stride(from: area.minX + gap, through: area.maxX - gap, by: step)),
+            ys: Array(stride(from: area.minY + gap, through: area.maxY - gap, by: step)),
+            widths: Array(stride(from: minimum.width, through: area.width - 2 * gap, by: cellSize.width)),
+            heights: Array(stride(from: minimum.height, through: area.height - 2 * gap, by: cellSize.height)),
+            bounds: area.insetBy(dx: gap, dy: gap))
+        let items = fences.map { FenceRoom.Item(frame: visibleFrame(of: $0, whole: true), avoidsBlocked: isShownAway($0)) }
+        let frames = FenceRoom.place(items, blocked: widgetRects, spots: spots, spacing: gap)
+        for (fence, (item, frame)) in zip(fences, zip(items, frames)) where frame != item.frame {
+            displacedFrames[fence.id] = frame
         }
+    }
+
+    /// This monitor's fences, the ones at their own place first (they stay put), then the ones
+    /// shown here from elsewhere; top to bottom, left to right.
+    private func fencesInPlacingOrder() -> [DesktopFence] {
+        myFences.sorted {
+            (isShownAway($0) ? 1 : 0, $0.y, $0.x) < (isShownAway($1) ? 1 : 0, $1.y, $1.x)
+        }
+    }
+
+    /// A fence not at its stored place: another monitor's, or this monitor's at another size.
+    private func isShownAway(_ fence: DesktopFence) -> Bool {
+        fence.screenID != screens.first?.id || guestShift["fence:" + fence.id] != nil
+    }
+
+    /// The smallest a fence can be: one cell of icons under its title.
+    private var fenceMinimumSize: NSSize {
+        NSSize(width: fenceCell.width + 2 * DesktopFence.padding,
+               height: DesktopFence.titleHeight + fenceTopExtra + fenceCell.height + DesktopFence.padding)
     }
 
     /// A fence's frame as shown: kept inside the monitor; just the title bar when rolled up
@@ -2080,37 +2108,27 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
     private func placeFencesOnGrid() {
         gridPlaced = [:]
         guard fencesOnGrid, let area = screens.first?.iconArea else { return }
-        let fences = myFences.map { fence -> (String, NSRect) in
-            gridPlaced[fence.id] = nil
+        let fences = fencesInPlacingOrder()
+        let w = cellSize.width, h = cellSize.height, m: CGFloat = 4
+        let columns = max(1, Int((area.width - 24) / w)), rows = max(1, Int((area.height - 24) / h))
+        let right = area.maxX - 12, top = area.minY + 12
+        let minimum = fenceMinimumSize
+        let fewestColumns = min(columns, max(1, Int(ceil((minimum.width + 2 * m) / w))))
+        let fewestRows = min(rows, max(1, Int(ceil((minimum.height + 2 * m) / h))))
+        let spots = FenceRoom.Spots(
+            xs: (1...columns).map { right - w * CGFloat($0) + m },
+            ys: (0..<rows).map { top + h * CGFloat($0) + m },
+            widths: (fewestColumns...columns).map { w * CGFloat($0) - 2 * m },
+            heights: (fewestRows...rows).map { h * CGFloat($0) - 2 * m },
+            bounds: NSRect(x: right - w * CGFloat(columns), y: top, width: w * CGFloat(columns), height: h * CGFloat(rows)))
+        let items = fences.map { fence -> FenceRoom.Item in
             var whole = fence
             whole.collapsed = false
-            return (fence.id, visibleFrame(of: whole))   // (not on the grid yet: gridPlaced is empty)
-        }.sorted { ($0.1.minY, $0.1.minX) < ($1.1.minY, $1.1.minX) }
-        let w = cellSize.width, h = cellSize.height
-        let columns = max(1, Int((area.width - 24) / w)), rows = max(1, Int((area.height - 24) / h))
-        var placed: [NSRect] = []
-        for (id, raw) in fences {
-            var frame = gridFrame(raw)
-            if placed.contains(where: { $0.insetBy(dx: 1, dy: 1).intersects(frame) }) {
-                // The nearest spot on the grid where it fits
-                var best: NSRect?
-                for column in 0...columns {
-                    for row in 0...rows {
-                        let candidate = NSRect(x: area.maxX - 12 - w * CGFloat(column) + 4, y: area.minY + 12 + h * CGFloat(row) + 4,
-                                               width: frame.width, height: frame.height)
-                        guard candidate.maxX <= area.maxX - 12, candidate.minX >= area.maxX - 12 - w * CGFloat(columns),
-                              candidate.maxY <= area.minY + 12 + h * CGFloat(rows),
-                              !placed.contains(where: { $0.insetBy(dx: 1, dy: 1).intersects(candidate) }) else { continue }
-                        if best.map({ hypot($0.minX - frame.minX, $0.minY - frame.minY) > hypot(candidate.minX - frame.minX, candidate.minY - frame.minY) }) ?? true {
-                            best = candidate
-                        }
-                    }
-                }
-                if let best { frame = best }
-            }
-            gridPlaced[id] = frame
-            placed.append(frame)
+            // (not on the grid yet: gridPlaced is empty)
+            return FenceRoom.Item(frame: visibleFrame(of: whole), avoidsBlocked: isShownAway(fence))
         }
+        let frames = FenceRoom.place(items, blocked: widgetRects, spots: spots, spacing: -1)
+        for (fence, frame) in zip(fences, frames) { gridPlaced[fence.id] = frame }
     }
 
     /// Fences take whole cells of the icon grid (Settings ▸ Zones, with Align to Grid on).
@@ -2235,8 +2253,7 @@ final class DesktopView: NSView, NSDraggingSource, NSTextFieldDelegate, NSMenuIt
             view.scroller = fence.collapsed || most <= 0 ? nil
                 : (offset: min(max(fenceScroll[fence.id] ?? 0, 0), most), content: grid.content.height + most, visible: grid.content.height)
             view.configurePortal(cell: fenceCell, iconSide: iconSide)
-            view.minimumSize = NSSize(width: fenceCell.width + 2 * DesktopFence.padding,
-                                      height: DesktopFence.titleHeight + fenceTopExtra + fenceCell.height + DesktopFence.padding)
+            view.minimumSize = fenceMinimumSize
         }
     }
 

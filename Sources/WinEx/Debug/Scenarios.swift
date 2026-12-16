@@ -2505,6 +2505,10 @@ enum Scenarios {
         // (The scenario's own settings get their arrangement back afterwards)
         let before = AppDefaults.store.data(forKey: "desktopLayout")
         AppDefaults.store.set(data, forKey: "desktopLayout")
+        // (WINEX_COPY_FENCE_STYLE: the zones' settings of the user's own WinEx too — grid, look)
+        if ProcessInfo.processInfo.environment["WINEX_COPY_FENCE_STYLE"] != nil, let own = UserDefaults.standard.persistentDomain(forName: "dev.winex.WinEx") {
+            for (key, value) in own where key.hasPrefix("fence") { AppDefaults.store.set(value, forKey: key) }
+        }
         let controller = DesktopController()
         controller.show()
         s.run([
@@ -2515,6 +2519,12 @@ enum Scenarios {
                     let frame = view.debugFenceView(fence.id)?.frame ?? .zero
                     s.note("  «\(fence.title)» at \(Int(frame.minX)),\(Int(frame.minY)): \(Int(size.width - frame.maxX)) pt from the right edge")
                 }
+                let shownFences = view.layout.fences.compactMap { fence in view.debugFenceView(fence.id).map { (fence.title, $0.frame) } }
+                var overlaps: [String] = []
+                for (k, a) in shownFences.enumerated() {
+                    for b in shownFences[(k + 1)...] where a.1.intersects(b.1) { overlaps.append("«\(a.0)» × «\(b.0)»") }
+                }
+                s.note("  fences on top of each other: \(overlaps.isEmpty ? "none" : overlaps.joined(separator: ", "))  expect none")
                 if let select = ProcessInfo.processInfo.environment["WINEX_SELECT"] {
                     for v in NSApp.windows.compactMap({ $0.contentView as? DesktopView }) { v.debugSelect(select.components(separatedBy: "|")); v.displayIfNeeded() }
                 }
