@@ -888,8 +888,9 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     func navigate(to url: URL) {
-        // An SSH folder is mounted, never handed to macOS (Terminal takes ssh:// links)
-        if Places.isSSH(url), !Places.listsShares(url) {
+        // A share (from the path's "›") or an SSH folder is mounted, never handed to macOS
+        // (Terminal takes ssh:// links)
+        if Places.isServer(url), !Places.listsShares(url) {
             return fileList(fileList, open: url, in: .current)
         }
         guard Location(url).isBrowsable else {

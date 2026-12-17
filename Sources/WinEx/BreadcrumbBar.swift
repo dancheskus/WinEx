@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// The address bar's normal face, like Windows 11 Explorer: the location's icon, then each step of
 /// the path as a button, with "›" between them.
@@ -17,6 +18,13 @@ final class BreadcrumbBar: NSView {
         var folder: URL?
         /// A folder of an opened archive: "›" lists its folders (from the archive's listing).
         var archive: ArchivePlace? = nil
+        /// "Сеть" or a server: "›" lists the servers, or the server's shares.
+        var network: NetworkList? = nil
+    }
+
+    enum NetworkList {
+        case servers
+        case shares(of: URL)
     }
 
     var onNavigate: ((URL) -> Void)?
@@ -45,10 +53,10 @@ final class BreadcrumbBar: NSView {
         case .computer:
             return (symbol("desktopcomputer"), Places.computerURL, [Crumb(title: L("Этот Mac"), url: Places.computerURL, folder: nil)])
         case .network:
-            return (symbol("network"), Places.networkURL, [Crumb(title: L("Сеть"), url: Places.networkURL, folder: nil)])
+            return (symbol("network"), Places.networkURL, [Crumb(title: L("Сеть"), url: Places.networkURL, folder: nil, network: .servers)])
         case .server(let url):
-            return (symbol("network"), Places.networkURL, [Crumb(title: L("Сеть"), url: Places.networkURL, folder: nil),
-                                                          Crumb(title: location.title, url: url, folder: nil)])
+            return (symbol("network"), Places.networkURL, [Crumb(title: L("Сеть"), url: Places.networkURL, folder: nil, network: .servers),
+                                                          Crumb(title: location.title, url: url, folder: nil, network: .shares(of: url))])
         case .recents:
             return (symbol("clock"), Places.recentsURL, [Crumb(title: L("Недавние"), url: Places.recentsURL, folder: nil)])
         case .shared:
@@ -92,7 +100,7 @@ final class BreadcrumbBar: NSView {
         var result: [Crumb] = []
         let network = values?.volumeIsLocal == false
         if network {
-            result.append(Crumb(title: L("Сеть"), url: Places.networkURL, folder: nil))
+            result.append(Crumb(title: L("Сеть"), url: Places.networkURL, folder: nil, network: .servers))
             if let server = Places.serverURL(ofVolume: volume) {
                 if Places.isSSH(server), SSHFolders.onlyFolder(on: server) != nil {
                     // An SSH server's only folder goes by the server's name: "Сеть › Home Assistant › …"
@@ -101,7 +109,7 @@ final class BreadcrumbBar: NSView {
                         .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
                     return (icon, Places.networkURL, result + crumbs)
                 }
-                result.append(Crumb(title: ServerLook.name(of: server), url: server, folder: nil))
+                result.append(Crumb(title: ServerLook.name(of: server), url: server, folder: nil, network: .shares(of: server)))
             }
         }
         // (An SSH folder: its own name, not its mount folder's)
@@ -194,7 +202,7 @@ final class BreadcrumbBar: NSView {
             }
             if crumb.url.isFileURL, crumb.url.isBrowsableDirectory { button.dragURL = crumb.url }
             place(button, width: max(40, min(textWidth(crumb.title), available)))
-            if crumb.folder != nil || crumb.archive != nil { place(chevron(after: crumb, current: crumbs[safe: n + 1]?.url), width: chevronWidth) }
+            if crumb.folder != nil || crumb.archive != nil || crumb.network != nil { place(chevron(after: crumb, current: crumbs[safe: n + 1]?.url), width: chevronWidth) }
         }
     }
 
@@ -206,6 +214,11 @@ final class BreadcrumbBar: NSView {
 
     /// The "›" after a step: its subfolders (on disk, or in the archive).
     private func chevron(after crumb: Crumb, current: URL?) -> CrumbButton {
+        switch crumb.network {
+        case .servers: return chevron { Self.serversMenu(current: $0) }
+        case .shares(let server): return chevron { Self.sharesMenu(of: server, current: $0) }
+        case nil: break
+        }
         guard let place = crumb.archive else { return chevron(listing: crumb.folder, current: current) }
         return chevron { _ in Self.archiveFolderMenu(of: place, current: current) }
     }
@@ -235,7 +248,7 @@ final class BreadcrumbBar: NSView {
             // The step after this chevron is the one to mark in the list
             let index = self.buttons.firstIndex { $0 === button }
             let next = index.flatMap { i in self.buttons.indices.contains(i + 1) ? self.buttons[i + 1].toolTip : nil }
-            let current = crumbs.first { $0.url.path == next }?.url
+            let current = crumbs.first { ($0.url.isFileURL ? $0.url.path : $0.title) == next }?.url
             button.isOpen = true
             self.popUp(self.wired(makeMenu(current)), under: button)
             button.isOpen = false
@@ -278,6 +291,61 @@ final class BreadcrumbBar: NSView {
             if volume.standardizedFileURL.path == current?.standardizedFileURL.path { item.state = .on }
             menu.addItem(item)
         }
+        return menu
+    }
+
+    /// The servers of "Сеть" (found on the network, connected to), for its "›"; the current one ticked.
+    private static func serversMenu(current: URL?) -> NSMenu {
+        let menu = NSMenu()
+        var servers = NetworkBrowser.shared.serversWithConnected.map(\.url)
+        for server in ServerShares.connected where !servers.contains(where: { Places.sameServer($0, server) })
+            && (Settings.sshFolders || !Places.isSSH(server)) {
+            servers.append(server)
+        }
+        servers.sort { ServerLook.name(of: $0).localizedStandardCompare(ServerLook.name(of: $1)) == .orderedAscending }
+        for server in servers {
+            let item = NSMenuItem(title: ServerLook.name(of: server), action: nil, keyEquivalent: "")
+            item.representedObject = server
+            item.image = ServerLook.image(of: server, pointSize: 13)
+            if let current, Places.isServer(current), Places.sameServer(current, server) { item.state = .on }
+            menu.addItem(item)
+        }
+        if servers.isEmpty { menu.addItem(withTitle: L("Серверы не найдены"), action: nil, keyEquivalent: "").isEnabled = false }
+        return menu
+    }
+
+    /// A server's shares, for its "›": as last listed and those mounted now — the server isn't
+    /// asked (it may be slow or out of reach). A mounted one opens its folder, another is connected.
+    private static func sharesMenu(of server: URL, current: URL?) -> NSMenu {
+        var shares: [ServerShares.Share] = []
+        if Places.isSSH(server) {
+            // (An SSH computer's folders are known here: listed at once)
+            ServerShares.list(server, login: .silent) { shares = $0?.shares ?? [] }
+        } else {
+            shares = ServerShares.cached(server)?.shares ?? []
+        }
+        for mounted in Places.mountedShares(on: server) {
+            let name = Places.shareName(of: mounted.remount)
+            guard !shares.contains(where: { $0.volume?.standardizedFileURL == mounted.volume.standardizedFileURL
+                || $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { continue }
+            shares.append(ServerShares.Share(name: name, volume: mounted.volume, url: mounted.remount))
+        }
+        shares.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let menu = NSMenu()
+        let icon = NSWorkspace.shared.icon(for: UTType("public.file-sharepoint") ?? .folder)
+        icon.size = NSSize(width: 16, height: 16)
+        for share in shares.prefix(300) {
+            let item = NSMenuItem(title: share.name, action: nil, keyEquivalent: "")
+            item.representedObject = share.volume ?? share.url
+            item.image = icon
+            if let volume = share.volume, volume.standardizedFileURL.path == current?.standardizedFileURL.path { item.state = .on }
+            menu.addItem(item)
+        }
+        if shares.isEmpty { menu.addItem(withTitle: L("Нет известных общих папок"), action: nil, keyEquivalent: "").isEnabled = false }
+        menu.addItem(.separator())
+        let all = NSMenuItem(title: L("Все общие папки…"), action: nil, keyEquivalent: "")
+        all.representedObject = server
+        menu.addItem(all)
         return menu
     }
 

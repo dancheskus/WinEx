@@ -16,6 +16,8 @@ enum English {
         "Предыдущие папки": "Previous Folders",
         "Другие папки": "Other Folders",
         "Нет вложенных папок": "No Subfolders",
+        "Нет известных общих папок": "No Known Shared Folders",
+        "Все общие папки…": "All Shared Folders…",
         "Создать": "New",
         "Создать папку или документ": "New folder or document",
         "Вырезать (⌘X)": "Cut (⌘X)",
