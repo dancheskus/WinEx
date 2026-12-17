@@ -175,6 +175,11 @@ enum SidebarConfig {
         favoriteNames[key(url)] ?? originalTitle(of: url)
     }
 
+    /// The same, without asking the disk (a folder on a network share: its server may be out of reach).
+    static func titleWithoutDisk(of url: URL) -> String {
+        favoriteNames[key(url)] ?? standardFavorites.first { key($0.url) == key(url) }?.title ?? url.lastPathComponent
+    }
+
     /// Renames a favourite's entry; nil, empty or its own name brings the own name back.
     static func renameFavorite(_ url: URL, to name: String?) {
         let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

@@ -57,6 +57,7 @@ enum SystemDesktop {
     }
 
     static func eject(_ volume: URL) {
+        MainActor.assumeIsolated { Places.noteEjecting(volume) }
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try NSWorkspace.shared.unmountAndEjectDevice(at: volume)

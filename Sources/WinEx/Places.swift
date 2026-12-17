@@ -192,6 +192,8 @@ enum Places {
         for suffix in ["._smb._tcp.local", "._afpovertcp._tcp.local", ".local"] where host.lowercased().hasSuffix(suffix) {
             return String(host.dropLast(suffix.count))
         }
+        // The address a Bonjour-named file server is connected at: still that server ("NAS")
+        if !isSSH(url), let name = ServerAddresses.name(ofAddress: host) { return name }
         return host
     }
 
@@ -258,6 +260,21 @@ enum Places {
         serverOfShare.removeValue(forKey: volume.standardizedFileURL.path)
     }
 
+    /// Volumes WinEx was asked to eject (by path): told from a share macOS gave up on itself
+    /// (its server out of reach), which isn't the user leaving it.
+    @MainActor private static var ejecting: Set<String> = []
+
+    @MainActor
+    static func noteEjecting(_ volume: URL) {
+        ejecting.insert(volume.standardizedFileURL.path)
+    }
+
+    /// Whether WinEx ejected `volume` (asked once, as it goes).
+    @MainActor
+    static func wasEjected(_ volume: URL) -> Bool {
+        ejecting.remove(volume.standardizedFileURL.path) != nil
+    }
+
     /// The shares of `server` that are mounted now.
     static func mountedShares(on server: URL) -> [(volume: URL, remount: URL)] {
         mountedShares().filter { sameServer($0.remount, server) }
@@ -284,6 +301,7 @@ enum Places {
             }
             return
         }
+        MainActor.assumeIsolated { noteEjecting(volume) }
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try NSWorkspace.shared.unmountAndEjectDevice(at: volume)
@@ -481,7 +499,7 @@ enum ServerShares {
         components.percentEncodedUser = mountedUser
         components.percentEncodedHost = server.host(percentEncoded: true)
         components.port = server.port
-        let address = components.url ?? server
+        let address = ServerReachability.route(components.url ?? server)
         DispatchQueue.global(qos: .userInitiated).async {
             let result = NetAuth.shares(of: address, login: login)
             DispatchQueue.main.async {
@@ -592,6 +610,10 @@ enum ServerReachability {
 
     /// Server names (lowercased) that didn't answer at the last check.
     private static var unreachable: Set<String> = []
+    /// Bonjour-named servers (NAS._smb._tcp.local) reached at the address they last answered at,
+    /// by name (lowercased): connected there, a share keeps working when the network changes
+    /// (home Wi‑Fi → a VPN to home), where Bonjour isn't heard.
+    private static var viaAddress: Set<String> = []
     private static var monitor: NWPathMonitor?
     private static var pendingCheck: DispatchWorkItem?
     private static var generation = 0
@@ -606,6 +628,41 @@ enum ServerReachability {
         monitor.start(queue: .global(qos: .utility))
         self.monitor = monitor
         ServerShares.observeConnections { scheduleCheck() }
+    }
+
+    /// `url` as it is connected from here: a Bonjour-named server that answers at its remembered
+    /// address, at that address; anything else as it is.
+    static func route(_ url: URL) -> URL {
+        guard isBonjourName(url), let name = Places.serverName(of: url), viaAddress.contains(name.lowercased()),
+              let address = ServerAddresses.address(ofName: name) else { return url }
+        return replacingHost(of: url, with: address)
+    }
+
+    private static func isBonjourName(_ url: URL) -> Bool {
+        url.host(percentEncoded: false)?.lowercased().hasSuffix(".local") == true
+    }
+
+    private static func replacingHost(of url: URL, with address: String) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        components.percentEncodedHost = address
+        return components.url ?? url
+    }
+
+    /// Whether the server answers from here. A Bonjour-named one is asked at its remembered
+    /// address first (that's where it's connected), then by its name — on a network where its
+    /// address changed, the new one is remembered.
+    static func reach(_ server: URL, completion: @escaping @MainActor (Bool) -> Void) {
+        guard isBonjourName(server), let name = Places.serverName(of: server),
+              let address = ServerAddresses.address(ofName: name) else { return probe(server, completion: completion) }
+        let key = name.lowercased()
+        probe(replacingHost(of: server, with: address)) { answered in
+            if answered {
+                viaAddress.insert(key)
+                return completion(true)
+            }
+            viaAddress.remove(key)
+            probe(server, completion: completion)
+        }
     }
 
     static func isReachable(_ server: URL) -> Bool {
@@ -646,7 +703,7 @@ enum ServerReachability {
         }
         guard !servers.isEmpty else { return apply() }
         for (key, server) in servers {
-            probe(server) { answered in
+            reach(server) { answered in
                 answers[key] = answered
                 if answers.count == servers.count { apply() }
             }
@@ -683,7 +740,15 @@ enum ServerReachability {
         connection.stateUpdateHandler = { state in
             MainActor.assumeIsolated {
                 switch state {
-                case .ready: finish(true)
+                case .ready:
+                    // A Bonjour name answering: the address it has, kept for when Bonjour isn't heard
+                    if isBonjourName(server), case let .hostPort(host, _)? = connection.currentPath?.remoteEndpoint,
+                       case let .ipv4(ip) = host, !ip.isLinkLocal, !ip.isLoopback {
+                        if let name = Places.serverName(of: server) {
+                            ServerAddresses.remember("\(ip)".components(separatedBy: "%")[0], name: name)
+                        }
+                    }
+                    finish(true)
                 // (Local network access not allowed: whether it's there can't be told — not hidden)
                 case .failed(let error), .waiting(let error): finish(error == .dns(DNSServiceErrorType(kDNSServiceErr_PolicyDenied)))
                 default: break
@@ -692,6 +757,44 @@ enum ServerReachability {
         }
         connection.start(queue: .main)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { finish(false) } }
+    }
+}
+
+/// The IPv4 address each Bonjour-named file server last answered at ("192.168.10.105" → "NAS").
+/// Read from any thread (server names are worked out everywhere).
+enum ServerAddresses {
+    private static let key = "bonjourServerAddresses"
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cache: [String: String]?
+
+    private static var all: [String: String] {
+        lock.lock(); defer { lock.unlock() }
+        if let cache { return cache }
+        let stored = AppDefaults.store.dictionary(forKey: key) as? [String: String] ?? [:]
+        cache = stored
+        return stored
+    }
+
+    private static func store(_ addresses: [String: String]) {
+        lock.lock()
+        cache = addresses
+        lock.unlock()
+        AppDefaults.store.set(addresses, forKey: key)
+    }
+
+    static func name(ofAddress host: String) -> String? { all[host] }
+
+    static func address(ofName name: String) -> String? {
+        all.first { $0.value.caseInsensitiveCompare(name) == .orderedSame }?.key
+    }
+
+    /// The server answered at `address`: its address from now on (an old one forgotten).
+    static func remember(_ address: String, name: String) {
+        var addresses = all
+        guard addresses[address] != name else { return }
+        addresses = addresses.filter { $0.value.caseInsensitiveCompare(name) != .orderedSame }
+        addresses[address] = name
+        store(addresses)
     }
 }
 
@@ -793,13 +896,13 @@ enum NetworkMounter {
         // once, at once — not macOS's «problem connecting» after half a minute, for each try
         // (FTP: no file-sharing port to knock on — tried as it is)
         guard url.scheme != "ftp" else { return netFSMount(url, completion: finish) }
-        ServerReachability.probe(url) { answered in
+        ServerReachability.reach(url) { answered in
             guard answered else {
                 ServerReachability.missed(url)
                 unreachableAlert(url)
                 return finish(nil)
             }
-            netFSMount(url, completion: finish)
+            netFSMount(ServerReachability.route(url), completion: finish)
         }
     }
 

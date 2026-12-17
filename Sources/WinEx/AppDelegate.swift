@@ -219,7 +219,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// A disk ejected: its server disconnected when it was the last of its shares; its tabs
     /// closed, and windows with only its tabs.
     func volumeWentAway(_ volume: URL) {
-        if let server = Places.server(ofEjected: volume), Places.mountedShares(on: server).isEmpty {
+        let server = Places.server(ofEjected: volume)
+        // A share macOS gave up on (its server out of reach: another network, a VPN off), not
+        // ejected: the server stays, and its tabs show it — a share opened there connects again
+        if let server, !Places.wasEjected(volume), !Places.isSSH(server) {
+            for controller in windowControllers { controller.leaveVolume(volume, for: server) }
+            return
+        }
+        if let server, Places.mountedShares(on: server).isEmpty {
             Places.disconnect(server)
         }
         let root = volume.standardizedFileURL.path

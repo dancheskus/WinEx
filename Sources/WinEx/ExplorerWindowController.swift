@@ -873,6 +873,20 @@ final class ExplorerWindowController: NSWindowController, NSWindowDelegate, NSTe
         tabBar.reload()
     }
 
+    /// A share that dropped (not ejected): its tabs show its server, where it's opened again.
+    func leaveVolume(_ volume: URL, for server: URL) {
+        let root = volume.standardizedFileURL.path
+        var changed = false
+        for (index, tab) in tabs.enumerated() {
+            guard let directory = Location(tab.url).directory?.standardizedFileURL.path,
+                  directory == root || directory.hasPrefix(root + "/") else { continue }
+            tab.navigate(to: server)
+            changed = true
+            if index == selectedIndex { showSelectedTab() }
+        }
+        if changed { tabBar.reload() }
+    }
+
     func navigate(to url: URL) {
         // An SSH folder is mounted, never handed to macOS (Terminal takes ssh:// links)
         if Places.isSSH(url), !Places.listsShares(url) {

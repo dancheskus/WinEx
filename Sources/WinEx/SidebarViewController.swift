@@ -126,18 +126,33 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         let home = fm.homeDirectoryForCurrentUser
         // Favourites: the user's folders in the user's order (gone ones are skipped, not forgotten)
         // (Folders on network shares: their share's address noted while it's mounted)
-        SidebarConfig.noteShares(MountTable.networkMounts())
+        let networkMounts = MountTable.networkMounts()
+        SidebarConfig.noteShares(networkMounts)
+        let networkRoots = networkMounts.map { $0.volume.standardizedFileURL.path }
         let favorites: [Item] = SidebarConfig.favoritePaths.compactMap { path in
             let url = SidebarConfig.url(forKey: path)
             let look = SidebarConfig.look(ofFavorite: url)
-            let item = Item(title: SidebarConfig.title(of: url), url: url, symbol: look.symbol ?? SidebarConfig.symbol(for: url))
+            let onShare = networkRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
+            let title = onShare ? SidebarConfig.titleWithoutDisk(of: url) : SidebarConfig.title(of: url)
+            let item = Item(title: title, url: url, symbol: look.symbol ?? SidebarConfig.symbol(for: url))
             item.image = look.emoji.map { ServerLook.emojiImage($0, size: 17 * 1.3) }
             item.tint = look.color.flatMap(FileTags.color(forIndex:))
+            // On a mounted network share: not asked — with its server out of reach (another
+            // network, a VPN off) that waits, and would hide it; shown as it is
+            if onShare { return item }
             guard url.isFileURL, !fm.fileExists(atPath: path) else { return item }
-            // On a share or disk not connected now: still there, a click connects it (a folder
-            // that's gone from a disk that's there is skipped)
-            guard SidebarConfig.isOnMissingVolume(url) else { return nil }
+            // Not there now: still shown (a favourite never leaves by itself), dimmed. On a share or
+            // disk not connected now a click connects it; a folder gone from a disk that's there
+            // says so
             item.unavailable = true
+            guard SidebarConfig.isOnMissingVolume(url) else {
+                item.action = { [weak self] in
+                    self?.unavailableAlert(L("Папка «%@» сейчас недоступна.", SidebarConfig.title(of: url)),
+                                           L("Возможно, её переименовали, переместили или удалили."))
+                }
+                item.toolTip = L("Папка недоступна")
+                return item
+            }
             item.action = { [weak self] in self?.openUnavailable(url) }
             if let remount = SidebarConfig.remount(of: url) {
                 item.toolTip = L("Не подключено — нажмите, чтобы подключиться к «%@»", Places.serverName(of: remount.server) ?? remount.server.absoluteString)
