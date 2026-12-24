@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WinEx: the best of Windows and Mac in one file manager</title>
+<meta name="description" content="An address bar, a command bar and Windows keys, together with tags, Quick Look and AirDrop. A native Mac file manager that can stand in for Finder.">
+<meta name="theme-color" content="#1054D6">
+<link rel="canonical" href="https://dancheskus.github.io/WinEx/">
+<link rel="alternate" hreflang="en" href="https://dancheskus.github.io/WinEx/">
+<link rel="alternate" hreflang="ru" href="https://dancheskus.github.io/WinEx/ru/">
+<link rel="alternate" hreflang="x-default" href="https://dancheskus.github.io/WinEx/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="WinEx: the best of Windows and Mac in one file manager">
+<meta property="og:description" content="An address bar, a command bar and Windows keys, together with tags, Quick Look and AirDrop. A native Mac file manager that can stand in for Finder.">
+<meta property="og:url" content="https://dancheskus.github.io/WinEx/">
+<meta property="og:image" content="https://dancheskus.github.io/WinEx/og-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./icon.png">
+<link rel="stylesheet" href="./style.css">
+<script>
+// First visit: the browser's language, as WinEx itself does. A choice made here is kept.
+(function () {
+  var lang = 'en', saved = null
+  try { saved = localStorage.getItem('lang') } catch (e) {}
+  var want = saved || (/^ru\b/i.test(navigator.language) ? 'ru' : 'en')
+  if (location.protocol !== 'file:' && want !== lang && lang === 'en') location.replace('ru/' + location.hash)
+  document.documentElement.classList.add('js')
+})()
+</script>
+</head>
+<body>
+<a class="skip" href="#menu">Skip to content</a>
+
+<header class="bar">
+  <nav class="address" aria-label="Sections">
+    <a class="address-home" href="#top"><img src="./icon.png" width="28" height="28" alt=""><span>WinEx</span></a>
+    <svg class="chev" viewBox="0 0 8 12" aria-hidden="true"><path d="M2 2l4 4-4 4"/></svg>
+    <button id="crumb" type="button" aria-expanded="false" aria-controls="places"><span id="crumb-text"></span><svg class="chev down" viewBox="0 0 12 8" aria-hidden="true"><path d="M2 2l4 4 4-4"/></svg></button>
+    <ul id="places" hidden></ul>
+  </nav>
+  <div class="bar-right">
+    <div class="langs" role="group" aria-label="Language">
+      <a href="./" lang="en" hreflang="en" data-lang="en" aria-current="true" aria-label="English">EN</a>
+      <a href="ru/" lang="ru" hreflang="ru" data-lang="ru"  aria-label="Русский">RU</a>
+    </div>
+    <a class="btn btn-small" href="#get">Download</a>
+  </div>
+</header>
+
+<main>
+<section id="top" class="stage">
+  <div class="pin" id="pin">
+    <div class="captions">
+      <div class="cap cap-hero"><h1>The best of both worlds</h1><p>WinEx is a file manager for Mac. From Windows it takes the address bar, the command bar and the familiar keys. From the Mac, tags, Quick Look and AirDrop. Scroll to tidy this mess up.</p><p class="row"><a class="btn dl" href="https://github.com/dancheskus/WinEx/releases/latest">Download for Mac</a></p></div>
+      <div class="cap"><h2>Everything falls into place</h2><p>Tabs, an address bar you can click or type into, a command bar and a details view with columns. Click a column header and watch the files change places.</p></div>
+      <div class="cap"><h2>Scroll, and icons grow</h2><p>Hold ⌘ and turn the wheel, as you did with Ctrl. There are seven views, and every folder remembers its own.</p></div>
+      <div class="cap"><h2>See what’s eating your disk</h2><p>Space analysis draws each folder by its size. Click the bubbles you don’t need: WinEx adds up what you’d get back, and ⌘Z returns anything you regret.</p></div>
+      <div class="cap"><h2>A desktop that stays tidy</h2><p>Zones gather icons, and a zone can show any folder right on the desktop. Click a title to roll its zone up. Double-click the wallpaper in WinEx and everything hides.</p></div>
+    </div>
+
+    <div class="win" id="win">
+      <div class="side" aria-hidden="true">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <b>Favorites</b><span>Desktop</span><span class="on">Downloads</span><span>Documents</span><span>Images</span><span>Movies</span>
+        <b>Locations</b><span>This Mac</span><span>iCloud Drive</span><span>Network</span><span>Trash</span>
+      </div>
+      <div class="body">
+        <div class="tabs" aria-hidden="true"><span class="tab"><i class="mini"></i>Downloads</span><span class="plus">+</span></div>
+        <div class="path" aria-hidden="true"><span class="arrows"><svg viewBox="0 0 60 16"><path d="M12 3L7 8l5 5M7 8h10M44 13V3m-5 5l5-5 5 5"/></svg></span><span class="crumbs">This Mac<i>›</i>Macintosh HD<i>›</i>Downloads</span></div>
+        <div class="cmds" aria-hidden="true"><span>New</span><span>Sort</span><span>Group</span><span>View</span></div>
+        <div class="cols" id="cols">
+          <button type="button" data-sort="name">Name</button><button type="button" data-sort="date">Date Modified</button><button type="button" data-sort="type">Type</button><button type="button" data-sort="size">Size</button>
+        </div>
+        <div class="content" id="content"><div class="hover" id="hover"></div></div>
+        <div class="status" id="status" aria-live="off"></div>
+      </div>
+    </div>
+
+    <div class="zones" id="zones">
+      <div class="zone"><button type="button" aria-expanded="true">Work</button></div>
+      <div class="zone"><button type="button" aria-expanded="true">Pictures and movies</button></div>
+      <div class="zone"><button type="button" aria-expanded="true">Downloads</button></div>
+    </div>
+    <div class="files" id="files" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section id="menu" class="sec menu-sec">
+  <div class="text"><h2>The right click you remember</h2><p>Cut, copy and rename sit on top, and everything else has an icon and a shortcut. This menu works, so try it on the folder.</p></div>
+  <div class="menu-demo">
+    <div class="folder-spot" id="spot"></div>
+    <div class="ctx" id="ctx">
+      <div class="ctx-top">
+        <button type="button" data-do="cut"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.5L21 16M8.6 15.5L21 8"/></svg>Cut</button>
+        <button type="button" data-do="copy"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="13" rx="2"/><path d="M9 5a2 2 0 012-2h7a2 2 0 012 2v10a2 2 0 01-2 2"/></svg>Copy</button>
+        <button type="button" data-do="rename"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L17 4l3 3L9 18z"/></svg>Rename</button>
+        <button type="button" data-do="share"><svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>Share</button>
+        <button type="button" data-do="delete"><svg viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>Delete</button>
+      </div>
+      <hr>
+      <button type="button" data-do="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg><span>Open</span><kbd>⌘↓</kbd></button>
+      <button type="button" data-do="openWith"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 15l6-6M10 9h5v5"/></svg><span>Open With</span><kbd>›</kbd></button>
+      <hr>
+      <button type="button" data-do="copyPath"><svg viewBox="0 0 24 24"><path d="M10 14l4-4M8 11l-3 3a3.5 3.5 0 005 5l3-3M16 13l3-3a3.5 3.5 0 00-5-5l-3 3"/></svg><span>Copy Path</span><kbd>⌥⌘C</kbd></button>
+      <button type="button" data-do="duplicate"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 15V6a2 2 0 012-2h9M14 11v6M11 14h6"/></svg><span>Duplicate</span><kbd>⌘D</kbd></button>
+      <button type="button" data-do="alias"><svg viewBox="0 0 24 24"><path d="M13 5l8 6-8 6v-4c-5 0-8 2-10 6 0-6 4-10 10-10z"/></svg><span>Make Alias</span><kbd>⌃⌘A</kbd></button>
+      <button type="button" data-do="compress"><svg viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg><span>Compress to ZIP</span></button>
+      <hr>
+      <div class="dots">
+        <button type="button" data-tag="#ff4d4a" aria-label="Red"></button><button type="button" data-tag="#ff9330" aria-label="Orange"></button><button type="button" data-tag="#ffce46" aria-label="Yellow"></button><button type="button" data-tag="#33cc5c" aria-label="Green"></button><button type="button" data-tag="#3b9dff" aria-label="Blue"></button><button type="button" data-tag="#d24bf0" aria-label="Purple"></button><button type="button" data-tag="#9a9aa2" aria-label="Gray"></button>
+      </div>
+      <button type="button" data-do="tags"><svg viewBox="0 0 24 24"><path d="M4 12V4h8l9 9-8 8z"/><circle cx="8.5" cy="8.5" r="1"/></svg><span>Tags…</span></button>
+      <hr>
+      <button type="button" data-do="properties"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Properties</span><kbd>⌘I</kbd></button>
+    </div>
+    <div class="hint-row"><p id="hint" aria-live="polite"></p><button type="button" id="undo" class="btn btn-small" hidden>Undo ⌘Z</button></div>
+  </div>
+</section>
+
+<section id="keys" class="sec keys-sec">
+  <div class="text"><h2>Your fingers already know it</h2><p>Keep Finder’s keys or switch to Windows ones. Press a few on your keyboard and see what they do.</p>
+    <div class="switch" id="mode" role="group"><button type="button" aria-pressed="false">As in Finder</button><button type="button" aria-pressed="true">As in Windows</button></div>
+  </div>
+  <ul class="keylist" id="keylist"></ul>
+</section>
+
+<section id="rename" class="sec ren-sec">
+  <div class="text"><h2>Rename a hundred files in one go</h2><p>Type into the fields. You see every new name before anything changes, and extensions stay as they are.</p></div>
+  <form class="ren" id="ren" autocomplete="off">
+    <div class="fields">
+      <label>New name<input name="newName"></label>
+      <label>Replace<input name="find"></label>
+      <label>With<input name="to"></label>
+      <label>Add at the start<input name="prefix"></label>
+      <fieldset><legend>Numbering</legend><div class="seg">
+        <label><input type="radio" name="num" value="off"><span>None</span></label><label><input type="radio" name="num" value="start"><span>At the start</span></label><label><input type="radio" name="num" value="end" checked><span>At the end</span></label>
+      </div></fieldset>
+    </div>
+    <table><thead><tr><th>Before</th><th>After</th></tr></thead><tbody id="ren-rows"></tbody></table>
+  </form>
+</section>
+
+<section id="search" class="sec find-sec">
+  <h2>Ask for exactly what you want</h2><p>Search by name, type and size in one line. These filters are the real ones.</p>
+  <div class="find-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L22 22"/></svg><input id="q" type="text" spellcheck="false" autocapitalize="off" aria-label="Search the files on this page"></div>
+  <div class="queries" id="queries"></div>
+  <p class="found" id="found" aria-live="polite"></p>
+  <ul class="results" id="results"></ul>
+</section>
+
+<section id="more" class="sec more-sec">
+  <div class="more-left"><div class="big-folder" id="bigfolder" aria-hidden="true"></div><p id="more-text" aria-live="polite"></p></div>
+  <div><h2>And there’s more in the folder</h2><ul id="more-list"></ul></div>
+</section>
+
+<section id="get" class="sec get-sec">
+  <div class="get-top">
+    <h2>Put your files in good hands</h2>
+    <button type="button" class="mouth" id="mouth" aria-label="Open the folder"></button>
+    <a class="btn btn-big dl" href="https://github.com/dancheskus/WinEx/releases/latest">Download for Mac</a>
+    <p>Needs a Mac with Apple silicon and macOS 26 or later. <span id="ver"></span></p>
+  </div>
+  <ol class="steps"><li>Unzip the download and move WinEx to Applications.</li><li>Open it once. macOS will refuse, because WinEx isn’t signed with a paid Apple certificate. In System Settings ▸ Privacy & Security, click “Open Anyway”.</li><li>A setup assistant takes it from there: permissions, keys, the desktop. After that WinEx updates itself.</li></ol>
+</section>
+</main>
+
+<footer><p>WinEx is an independent app, not affiliated with Apple or Microsoft.</p><a href="https://github.com/dancheskus/WinEx/releases">All versions</a></footer>
+<script>window.T = {"nav":["The mess","Details","Icons","Disk space","Desktop zones","Right click","Keys","Renaming","Search","More","Download"],"gb":"GB","mb":"MB","kb":"KB","dec":".","items":"18 items","marked":"To the Trash: {n}, frees {s}","version":"Version {v}, {s}","files":["Work","Lisbon trip","Music","Birthday.mov","Screencast.mov","Sunset.jpg","Mountains.png","Cat.jpg","Beach.heic","Contract.pdf","Ticket.pdf","Budget.xlsx","Notes.txt","Report.docx","Photos.zip","Fonts.7z","Demo.mp3","Backup.iso"],"types":{"folder":"Folder","movie":"Movie","image":"Image","pdf":"PDF","sheet":"Spreadsheet","doc":"Document","zip":"Archive","audio":"Audio","iso":"Disk image"},"hints":{"idle":"Point at a command to see what it does.","cut":"The folder fades until you paste it somewhere.","copy":"Copied. ⌘V puts it anywhere, even in Finder.","rename":"Type a new name and press Return.","share":"AirDrop, Mail, Messages and the rest of your apps.","delete":"Off to the Trash. ⌘Z brings it back.","open":"Opens here, or in a new tab.","openWith":"Every app that can open it, plus any other you choose.","copyPath":"Copies ~/Documents/{name}.","duplicate":"Makes a copy next to the original.","alias":"A shortcut that opens in WinEx.","compress":"ZIP, 7z, TAR or TAR.GZ. Archives then open like folders.","tag":"A folder takes the colour of its tag, and Finder’s tags are the same ones.","tags":"Your own tags, colours and favorites.","properties":"Size, dates, camera details, codecs, permissions.","undone":"Back where it was.","copySuffix":" copy"},"keys":["Open","Rename","Up one level","Back / forward","Search","Address bar","Refresh","Move to Trash","Delete for good","Context menu"],"renameTo":"Lisbon","same":"same name","queries":["kind:image","ext:pdf","size:>1GB","kind:movie,audio","size:\u003c5MB"],"found":"Found: {n} of 18","more":[["Archives open like folders","Look inside ZIP, 7z, RAR and TAR in the same tab, and take out just the file you need. Passwords work too."],["Servers as ordinary folders","Connect over SSH with your own keys. If the connection drops, the folder stays open and reconnects by itself."],["Tabs you can tear off","Drag a tab out and it becomes a window. Drop it on another window and it moves in."],["Undo for everything","Renames, moves, copies, tags and the Trash share one history. ⌘Z takes them back one by one."],["Copying you can pause","Speed graph, time left, pause and cancel. When names clash, you decide file by file."],["Preview without opening","Press Space for Quick Look, or keep the preview pane open at the side."],["Apps removed completely","WinEx finds the settings and caches an app leaves behind and moves them all to the Trash together."],["iPhone and iPad","Plug one in to browse its photos and its apps’ documents, right in the window."],["Folders in the Dock","A stack opens as a fan, a grid or a list, and its folders open in WinEx."],["Desktop snapshots","WinEx saves your icon arrangement every day. Restore any of them with a click."]]}; T.lang = 'en'</script>
+<script src="./app.js"></script>
+</body>
+</html>

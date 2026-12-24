@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WinEx: лучшее от Windows и Mac в одном файловом менеджере</title>
+<meta name="description" content="Адресная строка, панель команд и клавиши Windows вместе с тегами, быстрым просмотром и AirDrop. Файловый менеджер для Mac, который может заменить Finder.">
+<meta name="theme-color" content="#1054D6">
+<link rel="canonical" href="https://dancheskus.github.io/WinEx/ru/">
+<link rel="alternate" hreflang="en" href="https://dancheskus.github.io/WinEx/">
+<link rel="alternate" hreflang="ru" href="https://dancheskus.github.io/WinEx/ru/">
+<link rel="alternate" hreflang="x-default" href="https://dancheskus.github.io/WinEx/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="WinEx: лучшее от Windows и Mac в одном файловом менеджере">
+<meta property="og:description" content="Адресная строка, панель команд и клавиши Windows вместе с тегами, быстрым просмотром и AirDrop. Файловый менеджер для Mac, который может заменить Finder.">
+<meta property="og:url" content="https://dancheskus.github.io/WinEx/ru/">
+<meta property="og:image" content="https://dancheskus.github.io/WinEx/og-ru.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../style.css">
+<script>
+// First visit: the browser's language, as WinEx itself does. A choice made here is kept.
+(function () {
+  var lang = 'ru', saved = null
+  try { saved = localStorage.getItem('lang') } catch (e) {}
+  var want = saved || (/^ru\b/i.test(navigator.language) ? 'ru' : 'en')
+  if (location.protocol !== 'file:' && want !== lang && lang === 'en') location.replace('ru/' + location.hash)
+  document.documentElement.classList.add('js')
+})()
+</script>
+</head>
+<body>
+<a class="skip" href="#menu">К содержанию</a>
+
+<header class="bar">
+  <nav class="address" aria-label="Разделы">
+    <a class="address-home" href="#top"><img src="../icon.png" width="28" height="28" alt=""><span>WinEx</span></a>
+    <svg class="chev" viewBox="0 0 8 12" aria-hidden="true"><path d="M2 2l4 4-4 4"/></svg>
+    <button id="crumb" type="button" aria-expanded="false" aria-controls="places"><span id="crumb-text"></span><svg class="chev down" viewBox="0 0 12 8" aria-hidden="true"><path d="M2 2l4 4 4-4"/></svg></button>
+    <ul id="places" hidden></ul>
+  </nav>
+  <div class="bar-right">
+    <div class="langs" role="group" aria-label="Язык">
+      <a href="../" lang="en" hreflang="en" data-lang="en"  aria-label="English">EN</a>
+      <a href="./" lang="ru" hreflang="ru" data-lang="ru" aria-current="true" aria-label="Русский">RU</a>
+    </div>
+    <a class="btn btn-small" href="#get">Скачать</a>
+  </div>
+</header>
+
+<main>
+<section id="top" class="stage">
+  <div class="pin" id="pin">
+    <div class="captions">
+      <div class="cap cap-hero"><h1>Лучшее из двух миров</h1><p>WinEx — файловый менеджер для Mac. От Windows в нём адресная строка, панель команд и привычные клавиши, от Mac — теги, быстрый просмотр и AirDrop. Листайте вниз, и этот беспорядок разберётся.</p><p class="row"><a class="btn dl" href="https://github.com/dancheskus/WinEx/releases/latest">Скачать для Mac</a></p></div>
+      <div class="cap"><h2>Всё встаёт на свои места</h2><p>Вкладки, адресная строка, по которой можно щёлкать и печатать, панель команд и таблица со столбцами. Нажмите на заголовок столбца, и файлы поменяются местами.</p></div>
+      <div class="cap"><h2>Крутите, и значки растут</h2><p>Зажмите ⌘ и крутите колесо, как раньше с Ctrl. Видов семь, и каждая папка помнит свой.</p></div>
+      <div class="cap"><h2>Видно, что съело диск</h2><p>Анализ места рисует папки по размеру. Нажимайте на лишние пузыри: WinEx посчитает, сколько освободится, а ⌘Z вернёт то, о чём вы пожалели.</p></div>
+      <div class="cap"><h2>Стол, на котором порядок</h2><p>Зоны собирают значки, а ещё зона может показывать любую папку прямо на столе. Нажмите на заголовок, и зона свернётся. Двойной щелчок по обоям в WinEx прячет всё сразу.</p></div>
+    </div>
+
+    <div class="win" id="win">
+      <div class="side" aria-hidden="true">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <b>Избранное</b><span>Рабочий стол</span><span class="on">Загрузки</span><span>Документы</span><span>Изображения</span><span>Фильмы</span>
+        <b>Места</b><span>Этот Mac</span><span>iCloud Drive</span><span>Сеть</span><span>Корзина</span>
+      </div>
+      <div class="body">
+        <div class="tabs" aria-hidden="true"><span class="tab"><i class="mini"></i>Загрузки</span><span class="plus">+</span></div>
+        <div class="path" aria-hidden="true"><span class="arrows"><svg viewBox="0 0 60 16"><path d="M12 3L7 8l5 5M7 8h10M44 13V3m-5 5l5-5 5 5"/></svg></span><span class="crumbs">Этот Mac<i>›</i>Macintosh HD<i>›</i>Загрузки</span></div>
+        <div class="cmds" aria-hidden="true"><span>Создать</span><span>Сортировать</span><span>Группировать</span><span>Вид</span></div>
+        <div class="cols" id="cols">
+          <button type="button" data-sort="name">Имя</button><button type="button" data-sort="date">Дата изменения</button><button type="button" data-sort="type">Тип</button><button type="button" data-sort="size">Размер</button>
+        </div>
+        <div class="content" id="content"><div class="hover" id="hover"></div></div>
+        <div class="status" id="status" aria-live="off"></div>
+      </div>
+    </div>
+
+    <div class="zones" id="zones">
+      <div class="zone"><button type="button" aria-expanded="true">Работа</button></div>
+      <div class="zone"><button type="button" aria-expanded="true">Фото и видео</button></div>
+      <div class="zone"><button type="button" aria-expanded="true">Загрузки</button></div>
+    </div>
+    <div class="files" id="files" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section id="menu" class="sec menu-sec">
+  <div class="text"><h2>Тот самый правый клик</h2><p>Вырезать, копировать и переименовать — сверху, у остального есть значки и сочетания клавиш. Меню настоящее: попробуйте его на папке.</p></div>
+  <div class="menu-demo">
+    <div class="folder-spot" id="spot"></div>
+    <div class="ctx" id="ctx">
+      <div class="ctx-top">
+        <button type="button" data-do="cut"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.5L21 16M8.6 15.5L21 8"/></svg>Вырезать</button>
+        <button type="button" data-do="copy"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="13" rx="2"/><path d="M9 5a2 2 0 012-2h7a2 2 0 012 2v10a2 2 0 01-2 2"/></svg>Копировать</button>
+        <button type="button" data-do="rename"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L17 4l3 3L9 18z"/></svg>Переим.</button>
+        <button type="button" data-do="share"><svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>Поделиться</button>
+        <button type="button" data-do="delete"><svg viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>Удалить</button>
+      </div>
+      <hr>
+      <button type="button" data-do="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg><span>Открыть</span><kbd>⌘↓</kbd></button>
+      <button type="button" data-do="openWith"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 15l6-6M10 9h5v5"/></svg><span>Открыть с помощью</span><kbd>›</kbd></button>
+      <hr>
+      <button type="button" data-do="copyPath"><svg viewBox="0 0 24 24"><path d="M10 14l4-4M8 11l-3 3a3.5 3.5 0 005 5l3-3M16 13l3-3a3.5 3.5 0 00-5-5l-3 3"/></svg><span>Копировать путь</span><kbd>⌥⌘C</kbd></button>
+      <button type="button" data-do="duplicate"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 15V6a2 2 0 012-2h9M14 11v6M11 14h6"/></svg><span>Дублировать</span><kbd>⌘D</kbd></button>
+      <button type="button" data-do="alias"><svg viewBox="0 0 24 24"><path d="M13 5l8 6-8 6v-4c-5 0-8 2-10 6 0-6 4-10 10-10z"/></svg><span>Создать псевдоним</span><kbd>⌃⌘A</kbd></button>
+      <button type="button" data-do="compress"><svg viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg><span>Сжать в ZIP</span></button>
+      <hr>
+      <div class="dots">
+        <button type="button" data-tag="#ff4d4a" aria-label="Красный"></button><button type="button" data-tag="#ff9330" aria-label="Оранжевый"></button><button type="button" data-tag="#ffce46" aria-label="Жёлтый"></button><button type="button" data-tag="#33cc5c" aria-label="Зелёный"></button><button type="button" data-tag="#3b9dff" aria-label="Синий"></button><button type="button" data-tag="#d24bf0" aria-label="Лиловый"></button><button type="button" data-tag="#9a9aa2" aria-label="Серый"></button>
+      </div>
+      <button type="button" data-do="tags"><svg viewBox="0 0 24 24"><path d="M4 12V4h8l9 9-8 8z"/><circle cx="8.5" cy="8.5" r="1"/></svg><span>Теги…</span></button>
+      <hr>
+      <button type="button" data-do="properties"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Свойства</span><kbd>⌘I</kbd></button>
+    </div>
+    <div class="hint-row"><p id="hint" aria-live="polite"></p><button type="button" id="undo" class="btn btn-small" hidden>Отменить ⌘Z</button></div>
+  </div>
+</section>
+
+<section id="keys" class="sec keys-sec">
+  <div class="text"><h2>Пальцы уже всё помнят</h2><p>Оставьте клавиши Finder или включите клавиши Windows. Нажмите несколько на своей клавиатуре и посмотрите, что они делают.</p>
+    <div class="switch" id="mode" role="group"><button type="button" aria-pressed="false">Как в Finder</button><button type="button" aria-pressed="true">Как в Windows</button></div>
+  </div>
+  <ul class="keylist" id="keylist"></ul>
+</section>
+
+<section id="rename" class="sec ren-sec">
+  <div class="text"><h2>Сто файлов переименовать разом</h2><p>Печатайте в полях. Все новые имена видны до того, как что-то изменится, а расширения остаются прежними.</p></div>
+  <form class="ren" id="ren" autocomplete="off">
+    <div class="fields">
+      <label>Новое имя<input name="newName"></label>
+      <label>Заменить<input name="find"></label>
+      <label>На что<input name="to"></label>
+      <label>Добавить в начало<input name="prefix"></label>
+      <fieldset><legend>Нумерация</legend><div class="seg">
+        <label><input type="radio" name="num" value="off"><span>Нет</span></label><label><input type="radio" name="num" value="start"><span>В начале</span></label><label><input type="radio" name="num" value="end" checked><span>В конце</span></label>
+      </div></fieldset>
+    </div>
+    <table><thead><tr><th>Было</th><th>Станет</th></tr></thead><tbody id="ren-rows"></tbody></table>
+  </form>
+</section>
+
+<section id="search" class="sec find-sec">
+  <h2>Спросите ровно то, что нужно</h2><p>Ищите по имени, типу и размеру одной строкой. Фильтры здесь те же, что в приложении.</p>
+  <div class="find-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L22 22"/></svg><input id="q" type="text" spellcheck="false" autocapitalize="off" aria-label="Поиск по файлам этой страницы"></div>
+  <div class="queries" id="queries"></div>
+  <p class="found" id="found" aria-live="polite"></p>
+  <ul class="results" id="results"></ul>
+</section>
+
+<section id="more" class="sec more-sec">
+  <div class="more-left"><div class="big-folder" id="bigfolder" aria-hidden="true"></div><p id="more-text" aria-live="polite"></p></div>
+  <div><h2>И это ещё не вся папка</h2><ul id="more-list"></ul></div>
+</section>
+
+<section id="get" class="sec get-sec">
+  <div class="get-top">
+    <h2>Наведите порядок в файлах</h2>
+    <button type="button" class="mouth" id="mouth" aria-label="Открыть папку"></button>
+    <a class="btn btn-big dl" href="https://github.com/dancheskus/WinEx/releases/latest">Скачать для Mac</a>
+    <p>Нужен Mac с чипом Apple и macOS 26 или новее. <span id="ver"></span></p>
+  </div>
+  <ol class="steps"><li>Распакуйте архив и перенесите WinEx в «Программы».</li><li>Откройте его один раз. macOS откажет, потому что WinEx не подписан платным сертификатом Apple. В «Системных настройках» ▸ «Конфиденциальность и безопасность» нажмите «Всё равно открыть».</li><li>Дальше поможет мастер настройки: доступ, клавиши, рабочий стол. Потом WinEx обновляется сам.</li></ol>
+</section>
+</main>
+
+<footer><p>WinEx — независимое приложение, не связанное с Apple и Microsoft.</p><a href="https://github.com/dancheskus/WinEx/releases">Все версии</a></footer>
+<script>window.T = {"nav":["Беспорядок","Таблица","Значки","Место на диске","Зоны на столе","Правый клик","Клавиши","Имена","Поиск","Ещё","Скачать"],"gb":"ГБ","mb":"МБ","kb":"КБ","dec":",","items":"18 элементов","marked":"В Корзину: {n}, освободится {s}","version":"Версия {v}, {s}","files":["Работа","Лиссабон","Музыка","Праздник.mov","Экран.mov","Закат.jpg","Горы.png","Кот.jpg","Пляж.heic","Договор.pdf","Билет.pdf","Бюджет.xlsx","Заметки.txt","Отчёт.docx","Фото.zip","Шрифты.7z","Демо.mp3","Копия.iso"],"types":{"folder":"Папка","movie":"Видео","image":"Изображение","pdf":"PDF","sheet":"Таблица","doc":"Документ","zip":"Архив","audio":"Аудио","iso":"Образ диска"},"hints":{"idle":"Наведите на команду, чтобы узнать, что она делает.","cut":"Папка бледнеет, пока вы её куда-нибудь не вставите.","copy":"Скопировано. ⌘V вставит куда угодно, даже в Finder.","rename":"Введите новое имя и нажмите Return.","share":"AirDrop, Почта, Сообщения и другие ваши приложения.","delete":"Отправляется в Корзину. ⌘Z вернёт обратно.","open":"Откроется здесь или в новой вкладке.","openWith":"Все приложения, которые это открывают, и любое другое на выбор.","copyPath":"Копирует ~/Documents/{name}.","duplicate":"Делает копию рядом с оригиналом.","alias":"Ярлык, который открывается в WinEx.","compress":"ZIP, 7z, TAR или TAR.GZ. Потом архив открывается как папка.","tag":"Папка красится в цвет тега, а сами теги общие с Finder.","tags":"Свои теги, цвета и избранное.","properties":"Размер, даты, данные камеры, кодеки, права доступа.","undone":"Всё снова на месте.","copySuffix":" копия"},"keys":["Открыть","Переименовать","На уровень выше","Назад / вперёд","Поиск","Адресная строка","Обновить","В Корзину","Удалить навсегда","Контекстное меню"],"renameTo":"Лиссабон","same":"без изменений","queries":["тип:изображение","расширение:pdf","размер:>1ГБ","тип:видео,музыка","размер:\u003c5МБ"],"found":"Найдено: {n} из 18","more":[["Архивы открываются как папки","Загляните в ZIP, 7z, RAR и TAR в той же вкладке и достаньте только нужный файл. С паролями тоже работает."],["Серверы как обычные папки","Подключайтесь по SSH со своими ключами. Если связь пропадёт, папка останется открытой и подключится сама."],["Вкладки можно отрывать","Вытащите вкладку, и она станет окном. Бросьте её на другое окно, и она переедет туда."],["Отмена для всего","У переименований, переносов, копий, тегов и Корзины одна история. ⌘Z отменяет их по очереди."],["Копирование с паузой","График скорости, оставшееся время, пауза и отмена. Если имена совпали, решаете по каждому файлу."],["Просмотр без открытия","Нажмите пробел для быстрого просмотра или держите сбоку панель предпросмотра."],["Приложения удаляются целиком","WinEx находит настройки и кэш, которые приложение оставляет, и отправляет всё в Корзину вместе с ним."],["iPhone и iPad","Подключите кабелем и смотрите фото и документы приложений прямо в окне."],["Папки в Dock","Стопка раскрывается веером, сеткой или списком, а её папки открываются в WinEx."],["Снимки рабочего стола","WinEx каждый день запоминает, где лежат значки. Любую расстановку можно вернуть щелчком."]]}; T.lang = 'ru'</script>
+<script src="../app.js"></script>
+</body>
+</html>
