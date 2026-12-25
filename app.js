@@ -377,7 +377,7 @@ function dive(now) {
   requestAnimationFrame(dive)
 }
 
-/* The latest version, straight from GitHub; without an answer the buttons lead to its page */
+/* The latest version, straight from GitHub; without an answer the page keeps the one it was published with */
 let asked = false
 vis($('#get'), on => { if (!on || asked) return; asked = true
   fetch('https://api.github.com/repos/dancheskus/WinEx/releases/latest').then(r => r.ok ? r.json() : Promise.reject()).then(j => {
