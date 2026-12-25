@@ -1,6 +1,6 @@
 # WinEx
 
-A file manager and workspace organizer for Mac.
+A free file manager and workspace organizer for Mac that can take over from Finder.
 
 [**Website**](https://dancheskus.github.io/WinEx/) · [**Download**](https://github.com/dancheskus/WinEx/releases/latest) · [**Report a problem**](https://github.com/dancheskus/WinEx/issues)
 

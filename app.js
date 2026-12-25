@@ -207,6 +207,17 @@ $$('[data-lang]').forEach(a => a.addEventListener('click', () => { try { localSt
 // Opened as a file, a folder link needs its page's name
 if (location.protocol === 'file:') $$('[data-lang]').forEach(a => a.href = a.getAttribute('href') + 'index.html')
 
+/* ---------- On a phone: the link goes to the Mac ---------- */
+const handheld = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)
+if (handheld && navigator.share) {
+  $$('.dl').forEach(a => a.hidden = true)
+  $$('.send').forEach(b => { b.hidden = false; b.onclick = () => navigator.share({ title: document.title, url: $('link[rel=canonical]').href }).catch(() => {}) })
+}
+
+/* ---------- Instead of Finder ---------- */
+const fin = $('#fin')
+fin.onclick = () => { const on = fin.getAttribute('aria-checked') !== 'true'; fin.setAttribute('aria-checked', on); $$('#fin-list b').forEach(b => { b.textContent = on ? 'WinEx' : 'Finder' }); $('#fin-list').classList.toggle('off', !on) }
+
 /* ---------- Windows ---------- */
 // Where a window is → where the arrow takes it (one display), as WinEx does
 const SPOT = { full: [0, 0, 100, 100], left: [0, 0, 50, 100], right: [50, 0, 50, 100], tl: [0, 0, 50, 50], tr: [50, 0, 50, 50], bl: [0, 50, 50, 50], br: [50, 50, 50, 50] }
@@ -281,6 +292,10 @@ $('#ctx').addEventListener('click', e => {
 })
 for (const ev of ['pointerover', 'focusin']) $('#ctx').addEventListener(ev, e => { const b = e.target.closest('button'); if (b) tell(b.dataset.tag ? T.hints.tag : T.hints[b.dataset.do]) })
 $$('[data-tag]').forEach(b => b.style.backgroundColor = b.dataset.tag)
+// What the user put into the menu, or took out of it
+const parts = { app: on => { $('[data-row=app]').hidden = !on }, term: on => { $('[data-row=term]').hidden = !on }, tags: on => $$('.dots button').forEach((b, i) => { b.hidden = on && ![0, 3, 4].includes(i) }) }
+$$('[data-part]').forEach(c => { const set = () => parts[c.dataset.part](c.checked); c.onchange = set; set() })
+spot.oncontextmenu = e => { if (e.target.tagName === 'INPUT') return; e.preventDefault(); if (!still.matches) $('#ctx').animate([{ transform: 'scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' }) }
 draw(); tell(T.hints.idle)
 
 /* ---------- Keys ---------- */
@@ -333,6 +348,7 @@ function test(f, w) {
   if (m && /^(kind|тип)$/.test(key)) return val.split(',').some(x => (KINDS[f.kind] || '').split(' ').includes(x) || (KINDS.doc.split(' ').includes(x) && /pdf|sheet/.test(f.kind)))
   if (m && /^(ext|расширение)$/.test(key)) return val.split(',').some(x => f.name.toLowerCase().endsWith('.' + x.replace(/^\./, '')))
   if (m && /^(size|размер)$/.test(key)) { const s = val.match(/^([<>])=?([\d.,]+)\s*([a-zа-я]*)$/i); if (s) { if (f.kind === 'folder') return false; const n = parseFloat(s[2].replace(',', '.')) * unit(s[3]); return s[1] === '>' ? f.mb > n : f.mb < n } }
+  if (m && /^(date|дата)$/.test(key)) { const s = val.match(/^([<>])(\d{4}-\d\d-\d\d)$/); if (s) { const d = new Date(s[2] + 'T12:00'); return s[1] === '>' ? f.date > d : f.date < d } }
   return f.name.toLowerCase().includes(w)
 }
 function find() {
@@ -345,7 +361,7 @@ T.queries.forEach(t => { const b = el('button'); b.type = 'button'; b.textConten
 q.oninput = find; q.value = T.queries[0]; find()
 
 /* ---------- More ---------- */
-const SYM = ['M4 4h16v5H4zM5 9v11h14V9M10 13h4', 'M4 4h16v6H4zM4 14h16v6H4zM7.5 7h.1M7.5 17h.1', 'M3 20V8h7l2-4h9v16z', 'M8 9h8v12H8zM10 9V3h4v6M11 6h.1M13 6h.1', 'M4 15L14 5l6 6-9 9H8zM9 10l6 6M8 20h12', 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3', 'M4 20V4M4 20h16M7 15l4-5 3 3 5-7', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15', 'M7 2h10v20H7zM11 19h2', 'M3 17h18M6 13V7h5v6zM13 13V7h5v6z', 'M3 7h4l2-3h6l2 3h4v13H3zM12 9.5a4 4 0 100 8 4 4 0 000-8']
+const SYM = ['M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15', 'M4 4h16v5H4zM5 9v11h14V9M10 13h4', 'M3 5h18l-7 8v6l-4 2v-8z', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16', 'M4 15L14 5l6 6-9 9H8zM9 10l6 6M8 20h12', 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3', 'M4 20V4M4 20h16M7 15l4-5 3 3 5-7', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', 'M3 17h18M6 13V7h5v6zM13 13V7h5v6z', 'M3 7h4l2-3h6l2 3h4v13H3zM12 9.5a4 4 0 100 8 4 4 0 000-8']
 const BACK = '<svg viewBox="0 0 596 480"><path d="M18 440V50Q18 12 56 12h150q24 0 38 20l28 34h268q38 0 38 38v336z" fill="#e29614"/></svg>'
 const FRONT = '<svg class="front" viewBox="0 0 596 480"><rect y="102" width="596" height="368" rx="38" fill="#ffce46"/><path d="M0 330h596v74H0z" fill="#1f79ee"/><rect x="30" y="102" width="536" height="8" rx="4" fill="#fff" opacity=".6"/></svg>'
 const big = $('#bigfolder'), mt = $('#more-text'); big.innerHTML = BACK + '<div></div>' + FRONT
@@ -355,7 +371,7 @@ function show(i) {
   big.children[1].replaceWith(el('div', 'sheet', `<svg class="sym" viewBox="0 0 24 24"><path d="${SYM[i]}"/></svg>`)); mt.textContent = T.more[i][1]
   $$('#more-list button').forEach((b, n) => b.setAttribute('aria-pressed', n === i))
 }
-T.more.forEach((m, i) => { const li = el('li'), b = el('button'); b.type = 'button'; b.textContent = m[0]; b.onclick = b.onfocus = () => show(i); b.onpointerenter = e => { if (e.pointerType === 'mouse') show(i) }; li.append(b); $('#more-list').append(li) })
+$$('#more-list button').forEach((b, i) => { b.onclick = b.onfocus = () => show(i); b.onpointerenter = e => { if (e.pointerType === 'mouse') show(i) } })
 show(0)
 
 /* ---------- Download: files dive into the folder ---------- */

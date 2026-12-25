@@ -3,19 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>WinEx: a file manager and workspace organizer for Mac</title>
-<meta name="description" content="A Mac file manager with an address bar, a command bar and Windows keys. It also tidies the desktop, snaps windows into place and writes to NTFS disks.">
+<title>WinEx: a Finder alternative for Mac with an address bar and Windows keys</title>
+<meta name="description" content="A free file manager that can stand in for Finder on your Mac: address bar, tabs, Windows keys, window snapping, a tidy desktop and writing to NTFS disks.">
 <meta name="theme-color" content="#1054D6">
 <link rel="canonical" href="https://dancheskus.github.io/WinEx/">
 <link rel="alternate" hreflang="en" href="https://dancheskus.github.io/WinEx/">
 <link rel="alternate" hreflang="ru" href="https://dancheskus.github.io/WinEx/ru/">
 <link rel="alternate" hreflang="x-default" href="https://dancheskus.github.io/WinEx/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="WinEx: a file manager and workspace organizer for Mac">
-<meta property="og:description" content="A Mac file manager with an address bar, a command bar and Windows keys. It also tidies the desktop, snaps windows into place and writes to NTFS disks.">
+<meta property="og:title" content="WinEx: a Finder alternative for Mac with an address bar and Windows keys">
+<meta property="og:description" content="A free file manager that can stand in for Finder on your Mac: address bar, tabs, Windows keys, window snapping, a tidy desktop and writing to NTFS disks.">
 <meta property="og:url" content="https://dancheskus.github.io/WinEx/">
 <meta property="og:image" content="https://dancheskus.github.io/WinEx/og-en.png">
+<meta property="og:site_name" content="WinEx">
+<meta property="og:locale" content="en_US">
+<meta property="og:image:alt" content="WinEx: a Finder alternative for Mac with an address bar and Windows keys">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"WinEx","description":"A free file manager that can stand in for Finder on your Mac: address bar, tabs, Windows keys, window snapping, a tidy desktop and writing to NTFS disks.","url":"https://dancheskus.github.io/WinEx/","image":"https://dancheskus.github.io/WinEx/og-en.png","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 26","processorRequirements":"Apple silicon","inLanguage":["en","ru"],"downloadUrl":"https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip","softwareVersion":"0.9.59","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <link rel="icon" href="./icon.png">
 <link rel="stylesheet" href="./style.css">
 <script>
@@ -30,7 +34,7 @@
 </script>
 </head>
 <body>
-<a class="skip" href="#windows">Skip to content</a>
+<a class="skip" href="#finder">Skip to content</a>
 
 <header class="bar">
   <div class="bar-right">
@@ -46,7 +50,7 @@
 <section id="top" class="stage">
   <div class="pin" id="pin">
     <div class="captions">
-      <div class="cap cap-hero"><h1>WinEx <span>A file manager and workspace organizer</span></h1><p>The best of both worlds on your Mac: the address bar, the command bar and the familiar keys from Windows, with the Mac’s own tags, Quick Look and AirDrop. Scroll to tidy this mess up.</p><p class="row"><a class="btn dl" href="https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip">Download for Mac</a></p></div>
+      <div class="cap cap-hero"><h1>WinEx <span>A file manager and workspace organizer</span></h1><p>It can take over from Finder. You get the address bar, the command bar and the familiar keys from Windows, with the Mac’s own tags, Quick Look and AirDrop. Scroll to tidy this mess up.</p><p class="row"><a class="btn dl" href="https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip">Download for Mac</a><button type="button" class="btn send" hidden>Send the link to your Mac</button></p><p class="note">Free. For Macs with Apple silicon and macOS 26 or later.</p></div>
       <div class="cap"><h2>Everything falls into place</h2><p>Tabs, an address bar you can click or type into, a command bar and a details view with columns. Click a column header and watch the files change places.</p></div>
       <div class="cap"><h2>Scroll, and icons grow</h2><p>Hold ⌘ and turn the wheel, as you did with Ctrl. There are seven views, and every folder remembers its own.</p></div>
       <div class="cap"><h2>See what’s eating your disk</h2><p>Space analysis draws each folder by its size. Click the bubbles you don’t need: WinEx adds up what you’d get back, and ⌘Z returns anything you regret.</p></div>
@@ -80,6 +84,19 @@
   </div>
 </section>
 
+<section id="finder" class="sec fin-sec">
+  <div class="text"><h2>WinEx instead of Finder</h2><p>Turn on one switch, and other apps show their files in WinEx, while the desktop gets its zones. Changed your mind? Quit WinEx, and Finder is back in its place.</p></div>
+  <div class="fin">
+    <button type="button" class="fin-switch" id="fin" role="switch" aria-checked="true"><span>Use WinEx instead of Finder</span><i></i></button>
+    <ul id="fin-list">
+      <li><span>“Show in Finder” in other apps</span><b>WinEx</b></li>
+      <li><span>The desktop</span><b>WinEx</b></li>
+      <li><span>A click on Finder in the Dock <small>has its own setting</small></span><b>WinEx</b></li>
+      <li><span>Folders opened from Terminal <small>has its own setting</small></span><b>WinEx</b></li>
+    </ul>
+  </div>
+</section>
+
 <section id="windows" class="sec snap-sec">
   <div class="text"><h2>Every window in its place</h2><p>⌃⌥ with the arrow keys puts any app’s window into a half or a quarter of the screen, as in Windows, and WinEx offers your other windows for the space left. You can also drag windows to the edges or pick a layout with ⌃⌥Z. Turn it on in Settings.</p></div>
   <div class="snap-demo">
@@ -91,7 +108,13 @@
 </section>
 
 <section id="menu" class="sec menu-sec">
-  <div class="text"><h2>The right click you remember</h2><p>Cut, copy and rename sit on top, and everything else has an icon and a shortcut. This menu works, so try it on the folder.</p></div>
+  <div class="text"><h2>A right-click menu you set up yourself</h2><p>Right-click any file: the everyday commands are big buttons on top, and below them is what suits that file. A picture can be rotated, an archive extracted, an app removed completely.</p>
+    <fieldset class="menu-set"><legend>Add your own things to it:</legend>
+      <label><input type="checkbox" data-part="app" checked><i></i>Your apps, right in the menu</label>
+      <label><input type="checkbox" data-part="term" checked><i></i>Open in Terminal, or the terminal you use</label>
+      <label><input type="checkbox" data-part="tags"><i></i>Only the tags you need</label>
+    </fieldset>
+  </div>
   <div class="menu-demo">
     <div class="folder-spot" id="spot"></div>
     <div class="ctx" id="ctx">
@@ -105,6 +128,8 @@
       <hr>
       <button type="button" data-do="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg><span>Open</span><kbd>⌘↓</kbd></button>
       <button type="button" data-do="openWith"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 15l6-6M10 9h5v5"/></svg><span>Open With</span><kbd>›</kbd></button>
+      <button type="button" data-do="openApp" data-row="app"><svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg><span>Open in Visual Studio Code</span></button>
+      <button type="button" data-do="openTerm" data-row="term"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><span>Open in Terminal</span></button>
       <hr>
       <button type="button" data-do="copyPath"><svg viewBox="0 0 24 24"><path d="M10 14l4-4M8 11l-3 3a3.5 3.5 0 005 5l3-3M16 13l3-3a3.5 3.5 0 00-5-5l-3 3"/></svg><span>Copy Path</span><kbd>⌥⌘C</kbd></button>
       <button type="button" data-do="duplicate"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 15V6a2 2 0 012-2h9M14 11v6M11 14h6"/></svg><span>Duplicate</span><kbd>⌘D</kbd></button>
@@ -123,14 +148,23 @@
 </section>
 
 <section id="keys" class="sec keys-sec">
-  <div class="text"><h2>Your fingers already know it</h2><p>Keep Finder’s keys or switch to Windows ones. Press a few on your keyboard and see what they do.</p>
+  <div class="text"><h2>Your fingers already know it</h2><p>Keep Finder’s keys or switch to Windows ones, and open WinEx from any app with ⌥⌘E, like Win+E. Press a few on your keyboard and see what they do.</p>
     <div class="switch" id="mode" role="group"><button type="button" aria-pressed="false">As in Finder</button><button type="button" aria-pressed="true">As in Windows</button></div>
   </div>
   <ul class="keylist" id="keylist"></ul>
 </section>
 
+<section id="places" class="sec place-sec">
+  <h2>Whatever you plug in or connect to</h2>
+  <dl>
+    <div><dt>Disks from Windows</dt><dd>macOS can only read NTFS disks. WinEx writes to them too, and erases a stick as NTFS, exFAT or FAT32 from the right click.</dd></div>
+    <div><dt>iPhone and iPad</dt><dd>Connect by cable or over Wi‑Fi. Browse the photos, and copy files to and from the apps on the device.</dd></div>
+    <div><dt>Servers and network folders</dt><dd>Open any SSH server with the keys you already have, or a shared folder at home. If SSH drops, the folder stays open and reconnects by itself.</dd></div>
+  </dl>
+</section>
+
 <section id="rename" class="sec ren-sec">
-  <div class="text"><h2>Rename a hundred files in one go</h2><p>Type into the fields. You see every new name before anything changes, and extensions stay as they are.</p></div>
+  <div class="text"><h2>Rename a hundred files in one go</h2><p>Type into the fields. You see every new name before anything changes, and extensions stay as they are. Rules you use often can be saved as a template.</p></div>
   <form class="ren" id="ren" autocomplete="off">
     <div class="fields">
       <label>New name<input name="newName"></label>
@@ -146,7 +180,7 @@
 </section>
 
 <section id="search" class="sec find-sec">
-  <h2>Ask for exactly what you want</h2><p>Search by name, type and size in one line. These filters are the real ones.</p>
+  <h2>Search with precise filters</h2><p>Search by name, type, size and date in one line, or by words inside the files. These filters are the real ones.</p>
   <div class="find-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L22 22"/></svg><input id="q" type="text" spellcheck="false" autocapitalize="off" aria-label="Search the files on this page"></div>
   <div class="queries" id="queries"></div>
   <p class="found" id="found" aria-live="polite"></p>
@@ -155,22 +189,22 @@
 
 <section id="more" class="sec more-sec">
   <div class="more-left"><div class="big-folder" id="bigfolder" aria-hidden="true"></div><p id="more-text" aria-live="polite"></p></div>
-  <div><h2>And there’s more in the folder</h2><ul id="more-list"></ul></div>
+  <div><h2>And there’s more in the folder</h2><ul id="more-list"><li><button type="button">Apps removed completely</button><p>WinEx finds the settings and caches an app leaves behind and moves them all to the Trash together.</p></li><li><button type="button">Archives open like folders</button><p>Look inside ZIP, 7z, RAR and TAR in the same tab, and take out just the file you need. Passwords work too.</p></li><li><button type="button">Filters in every column</button><p>Click the arrow in a column header and tick what to show: only PDFs, only this week, only the big ones.</p></li><li><button type="button">Your iPhone as a scanner</button><p>Right-click in a folder and choose the iPhone. The scan or photo lands right there.</p></li><li><button type="button">Tabs you can tear off</button><p>Drag a tab out and it becomes a window. Closed one by mistake? ⇧⌘T brings it back.</p></li><li><button type="button">Undo for everything</button><p>Renames, moves, copies, tags and the Trash share one history. ⌘Z takes them back one by one.</p></li><li><button type="button">Copying you can pause</button><p>Speed graph, time left, pause and cancel. When names clash, you decide file by file.</p></li><li><button type="button">Preview without opening</button><p>Press Space for Quick Look, keep the preview pane at the side, or play a video right on its icon.</p></li><li><button type="button">Folders in the Dock</button><p>A stack opens as a fan, a grid or a list, and its folders open in WinEx.</p></li><li><button type="button">Desktop snapshots</button><p>WinEx saves your icon arrangement every day, on every display. Restore any of them with a click.</p></li></ul></div>
 </section>
 
 <section id="get" class="sec get-sec">
   <div class="get-top">
     <h2>Put your files in good hands</h2>
     <button type="button" class="mouth" id="mouth" aria-label="Open the folder"></button>
-    <a class="btn btn-big dl" href="https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip">Download for Mac</a>
-    <p>Needs a Mac with Apple silicon and macOS 26 or later. <span id="ver">Version 0.9.59, 15 MB.</span></p>
+    <a class="btn btn-big dl" href="https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip">Download for Mac</a><button type="button" class="btn btn-big send" hidden>Send the link to your Mac</button>
+    <p>Free, with no account and no tracking. Needs a Mac with Apple silicon and macOS 26 or later. <span id="ver">Version 0.9.59, 15 MB.</span></p>
   </div>
   <ol class="steps"><li>Unzip the download and move WinEx to Applications.</li><li>Open it once. macOS will refuse, because WinEx isn’t signed with a paid Apple certificate. In System Settings ▸ Privacy & Security, click “Open Anyway”.</li><li>A setup assistant takes it from there: permissions, keys, the desktop. After that WinEx updates itself.</li></ol>
 </section>
 </main>
 
-<footer><p>WinEx is an independent app, not affiliated with Apple or Microsoft.</p><a href="https://github.com/dancheskus/WinEx/releases">All versions</a></footer>
-<script>window.T = {"wins":["WinEx","Browser","Notes"],"snapAsk":"Put here: {w}","gb":"GB","mb":"MB","kb":"KB","dec":".","items":"18 items","marked":"To the Trash: {n}, frees {s}","version":"Version {v}, {s}","files":["Work","Lisbon trip","Music","Birthday.mov","Screencast.mov","Sunset.jpg","Mountains.png","Cat.jpg","Beach.heic","Contract.pdf","Ticket.pdf","Budget.xlsx","Notes.txt","Report.docx","Photos.zip","Fonts.7z","Demo.mp3","Backup.iso"],"types":{"folder":"Folder","movie":"Movie","image":"Image","pdf":"PDF","sheet":"Spreadsheet","doc":"Document","zip":"Archive","audio":"Audio","iso":"Disk image"},"hints":{"idle":"Point at a command to see what it does.","cut":"The folder fades until you paste it somewhere.","copy":"Copied. ⌘V puts it anywhere, even in Finder.","rename":"Type a new name and press Return.","share":"AirDrop, Mail, Messages and the rest of your apps.","delete":"Off to the Trash. ⌘Z brings it back.","open":"Opens here, or in a new tab.","openWith":"Every app that can open it, plus any other you choose.","copyPath":"Copies ~/Documents/{name}.","duplicate":"Makes a copy next to the original.","alias":"A shortcut that opens in WinEx.","compress":"ZIP, 7z, TAR or TAR.GZ. Archives then open like folders.","tag":"A folder takes the colour of its tag, and Finder’s tags are the same ones.","tags":"Your own tags, colours and favorites.","properties":"Size, dates, camera details, codecs, permissions.","undone":"Back where it was.","copySuffix":" copy"},"keys":["Open","Rename","Up one level","Back / forward","Search","Address bar","Refresh","Move to Trash","Delete for good","Context menu"],"renameTo":"Lisbon","same":"same name","queries":["kind:image","ext:pdf","size:>1GB","kind:movie,audio","size:\u003c5MB"],"found":"Found: {n} of 18","more":[["Archives open like folders","Look inside ZIP, 7z, RAR and TAR in the same tab, and take out just the file you need. Passwords work too."],["Servers as ordinary folders","Connect over SSH with your own keys. If the connection drops, the folder stays open and reconnects by itself."],["Sticks from Windows","NTFS disks can be written to, not just read. Rename one and the name stays on the disk itself."],["Formatting disks","Right-click a stick to erase it as NTFS, exFAT or FAT32. No trip to Disk Utility."],["Tabs you can tear off","Drag a tab out and it becomes a window. Drop it on another window and it moves in."],["Undo for everything","Renames, moves, copies, tags and the Trash share one history. ⌘Z takes them back one by one."],["Copying you can pause","Speed graph, time left, pause and cancel. When names clash, you decide file by file."],["Preview without opening","Press Space for Quick Look, or keep the preview pane open at the side."],["Apps removed completely","WinEx finds the settings and caches an app leaves behind and moves them all to the Trash together."],["iPhone and iPad","Plug one in to browse its photos and its apps’ documents, right in the window."],["Folders in the Dock","A stack opens as a fan, a grid or a list, and its folders open in WinEx."],["Desktop snapshots","WinEx saves your icon arrangement every day. Restore any of them with a click."]]}; T.lang = 'en'</script>
+<footer><p>WinEx is an independent app, not affiliated with Apple or Microsoft.</p><a href="https://github.com/dancheskus/WinEx/issues">Suggest an idea or report a problem</a><a href="https://github.com/dancheskus/WinEx/releases">All versions</a></footer>
+<script>window.T = {"wins":["WinEx","Browser","Notes"],"snapAsk":"Put here: {w}","gb":"GB","mb":"MB","kb":"KB","dec":".","items":"18 items","marked":"To the Trash: {n}, frees {s}","version":"Version {v}, {s}","files":["Work","Lisbon trip","Music","Birthday.mov","Screencast.mov","Sunset.jpg","Mountains.png","Cat.jpg","Beach.heic","Contract.pdf","Ticket.pdf","Budget.xlsx","Notes.txt","Report.docx","Photos.zip","Fonts.7z","Demo.mp3","Backup.iso"],"types":{"folder":"Folder","movie":"Movie","image":"Image","pdf":"PDF","sheet":"Spreadsheet","doc":"Document","zip":"Archive","audio":"Audio","iso":"Disk image"},"hints":{"idle":"This menu works. Try any command on the folder.","openApp":"Any app can have its own line here, for the file types you choose.","openTerm":"Terminal, iTerm, Warp, Ghostty or any other.","cut":"The folder fades until you paste it somewhere.","copy":"Copied. ⌘V puts it anywhere, even in Finder.","rename":"Type a new name and press Return.","share":"AirDrop, Mail, Messages and the rest of your apps.","delete":"Off to the Trash. ⌘Z brings it back.","open":"Opens here, or in a new tab.","openWith":"Every app that can open it, plus any other you choose.","copyPath":"Copies ~/Documents/{name}.","duplicate":"Makes a copy next to the original.","alias":"A shortcut that opens in WinEx.","compress":"ZIP, 7z, TAR or TAR.GZ. Archives then open like folders.","tag":"A folder takes the colour of its tag, and Finder’s tags are the same ones.","tags":"Your own tags and colours. You choose which ones get a circle in the menu.","properties":"Size, dates, camera details, codecs, permissions.","undone":"Back where it was.","copySuffix":" copy"},"keys":["Open","Rename","Up one level","Back / forward","Search","Address bar","Refresh","Move to Trash","Delete for good","Context menu"],"renameTo":"Lisbon","same":"same name","queries":["kind:image","ext:pdf","size:>1GB","kind:movie,audio","date:>2026-12-01"],"found":"Found: {n} of 18","more":[["Apps removed completely","WinEx finds the settings and caches an app leaves behind and moves them all to the Trash together."],["Archives open like folders","Look inside ZIP, 7z, RAR and TAR in the same tab, and take out just the file you need. Passwords work too."],["Filters in every column","Click the arrow in a column header and tick what to show: only PDFs, only this week, only the big ones."],["Your iPhone as a scanner","Right-click in a folder and choose the iPhone. The scan or photo lands right there."],["Tabs you can tear off","Drag a tab out and it becomes a window. Closed one by mistake? ⇧⌘T brings it back."],["Undo for everything","Renames, moves, copies, tags and the Trash share one history. ⌘Z takes them back one by one."],["Copying you can pause","Speed graph, time left, pause and cancel. When names clash, you decide file by file."],["Preview without opening","Press Space for Quick Look, keep the preview pane at the side, or play a video right on its icon."],["Folders in the Dock","A stack opens as a fan, a grid or a list, and its folders open in WinEx."],["Desktop snapshots","WinEx saves your icon arrangement every day, on every display. Restore any of them with a click."]]}; T.lang = 'en'</script>
 <script src="./app.js"></script>
 </body>
 </html>

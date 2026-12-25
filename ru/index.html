@@ -3,19 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>WinEx: файловый менеджер и организация рабочего пространства на Mac</title>
-<meta name="description" content="Файловый менеджер для Mac с адресной строкой, панелью команд и клавишами Windows. Ещё он наводит порядок на столе, раскладывает окна и записывает на диски NTFS.">
+<title>WinEx: замена Finder на Mac с адресной строкой и клавишами Windows</title>
+<meta name="description" content="Бесплатный файловый менеджер, который может работать на Mac вместо Finder: адресная строка, вкладки, клавиши Windows, раскладка окон, порядок на столе и запись на диски NTFS.">
 <meta name="theme-color" content="#1054D6">
 <link rel="canonical" href="https://dancheskus.github.io/WinEx/ru/">
 <link rel="alternate" hreflang="en" href="https://dancheskus.github.io/WinEx/">
 <link rel="alternate" hreflang="ru" href="https://dancheskus.github.io/WinEx/ru/">
 <link rel="alternate" hreflang="x-default" href="https://dancheskus.github.io/WinEx/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="WinEx: файловый менеджер и организация рабочего пространства на Mac">
-<meta property="og:description" content="Файловый менеджер для Mac с адресной строкой, панелью команд и клавишами Windows. Ещё он наводит порядок на столе, раскладывает окна и записывает на диски NTFS.">
+<meta property="og:title" content="WinEx: замена Finder на Mac с адресной строкой и клавишами Windows">
+<meta property="og:description" content="Бесплатный файловый менеджер, который может работать на Mac вместо Finder: адресная строка, вкладки, клавиши Windows, раскладка окон, порядок на столе и запись на диски NTFS.">
 <meta property="og:url" content="https://dancheskus.github.io/WinEx/ru/">
 <meta property="og:image" content="https://dancheskus.github.io/WinEx/og-ru.png">
+<meta property="og:site_name" content="WinEx">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:image:alt" content="WinEx: замена Finder на Mac с адресной строкой и клавишами Windows">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"WinEx","description":"Бесплатный файловый менеджер, который может работать на Mac вместо Finder: адресная строка, вкладки, клавиши Windows, раскладка окон, порядок на столе и запись на диски NTFS.","url":"https://dancheskus.github.io/WinEx/ru/","image":"https://dancheskus.github.io/WinEx/og-ru.png","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 26","processorRequirements":"Apple silicon","inLanguage":["en","ru"],"downloadUrl":"https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip","softwareVersion":"0.9.59","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="../style.css">
 <script>
@@ -30,7 +34,7 @@
 </script>
 </head>
 <body>
-<a class="skip" href="#windows">К содержанию</a>
+<a class="skip" href="#finder">К содержанию</a>
 
 <header class="bar">
   <div class="bar-right">
@@ -46,7 +50,7 @@
 <section id="top" class="stage">
   <div class="pin" id="pin">
     <div class="captions">
-      <div class="cap cap-hero"><h1>WinEx <span>Файловый менеджер и организация рабочего пространства</span></h1><p>Лучшее из двух миров на вашем Mac: от Windows — адресная строка, панель команд и привычные клавиши, от Mac — теги, быстрый просмотр и AirDrop. Листайте вниз, и этот беспорядок разберётся.</p><p class="row"><a class="btn dl" href="https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip">Скачать для Mac</a></p></div>
+      <div class="cap cap-hero"><h1>WinEx <span>Файловый менеджер и организация рабочего пространства</span></h1><p>Может заменить Finder. От Windows здесь адресная строка, панель команд и привычные клавиши, от Mac теги, быстрый просмотр и AirDrop. Листайте вниз, и этот беспорядок разберётся.</p><p class="row"><a class="btn dl" href="https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip">Скачать для Mac</a><button type="button" class="btn send" hidden>Отправить ссылку на Mac</button></p><p class="note">Бесплатно. Для Mac с чипом Apple и macOS 26 или новее.</p></div>
       <div class="cap"><h2>Всё встаёт на свои места</h2><p>Вкладки, адресная строка, по которой можно щёлкать и печатать, панель команд и таблица со столбцами. Нажмите на заголовок столбца, и файлы поменяются местами.</p></div>
       <div class="cap"><h2>Крутите, и значки растут</h2><p>Зажмите ⌘ и крутите колесо, как раньше с Ctrl. Видов семь, и каждая папка помнит свой.</p></div>
       <div class="cap"><h2>Видно, что съело диск</h2><p>Анализ места рисует папки по размеру. Нажимайте на лишние пузыри: WinEx посчитает, сколько освободится, а ⌘Z вернёт то, о чём вы пожалели.</p></div>
@@ -80,6 +84,19 @@
   </div>
 </section>
 
+<section id="finder" class="sec fin-sec">
+  <div class="text"><h2>WinEx вместо Finder</h2><p>Включите один переключатель, и другие программы будут показывать файлы в WinEx, а на рабочем столе появятся зоны. Передумали? Выйдите из WinEx, и Finder вернётся на место.</p></div>
+  <div class="fin">
+    <button type="button" class="fin-switch" id="fin" role="switch" aria-checked="true"><span>Использовать WinEx вместо Finder</span><i></i></button>
+    <ul id="fin-list">
+      <li><span>«Показать в Finder» в других программах</span><b>WinEx</b></li>
+      <li><span>Рабочий стол</span><b>WinEx</b></li>
+      <li><span>Щелчок по Finder в Dock <small>включается отдельно</small></span><b>WinEx</b></li>
+      <li><span>Папки, открытые из Терминала <small>включается отдельно</small></span><b>WinEx</b></li>
+    </ul>
+  </div>
+</section>
+
 <section id="windows" class="sec snap-sec">
   <div class="text"><h2>Каждому окну своё место</h2><p>⌃⌥ и стрелки ставят окно любой программы в половину или четверть экрана, как в Windows, а для свободного места WinEx предложит остальные окна. Ещё можно тянуть окна к краям мышью или выбрать макет по ⌃⌥Z. Включается в настройках.</p></div>
   <div class="snap-demo">
@@ -91,7 +108,13 @@
 </section>
 
 <section id="menu" class="sec menu-sec">
-  <div class="text"><h2>Тот самый правый клик</h2><p>Вырезать, копировать и переименовать — сверху, у остального есть значки и сочетания клавиш. Меню настоящее: попробуйте его на папке.</p></div>
+  <div class="text"><h2>Контекстное меню под себя</h2><p>Щёлкните правой кнопкой по любому файлу. Сверху частые команды крупными кнопками, а ниже то, что подходит именно ему. Картинку можно повернуть, архив распаковать, приложение удалить целиком.</p>
+    <fieldset class="menu-set"><legend>Попробуйте настроить:</legend>
+      <label><input type="checkbox" data-part="app" checked><i></i>Свои программы прямо в меню</label>
+      <label><input type="checkbox" data-part="term" checked><i></i>Терминал, которым вы пользуетесь</label>
+      <label><input type="checkbox" data-part="tags"><i></i>Только нужные теги</label>
+    </fieldset>
+  </div>
   <div class="menu-demo">
     <div class="folder-spot" id="spot"></div>
     <div class="ctx" id="ctx">
@@ -105,6 +128,8 @@
       <hr>
       <button type="button" data-do="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg><span>Открыть</span><kbd>⌘↓</kbd></button>
       <button type="button" data-do="openWith"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 15l6-6M10 9h5v5"/></svg><span>Открыть с помощью</span><kbd>›</kbd></button>
+      <button type="button" data-do="openApp" data-row="app"><svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg><span>Открыть в Visual Studio Code</span></button>
+      <button type="button" data-do="openTerm" data-row="term"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><span>Открыть в Терминале</span></button>
       <hr>
       <button type="button" data-do="copyPath"><svg viewBox="0 0 24 24"><path d="M10 14l4-4M8 11l-3 3a3.5 3.5 0 005 5l3-3M16 13l3-3a3.5 3.5 0 00-5-5l-3 3"/></svg><span>Копировать путь</span><kbd>⌥⌘C</kbd></button>
       <button type="button" data-do="duplicate"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 15V6a2 2 0 012-2h9M14 11v6M11 14h6"/></svg><span>Дублировать</span><kbd>⌘D</kbd></button>
@@ -123,14 +148,23 @@
 </section>
 
 <section id="keys" class="sec keys-sec">
-  <div class="text"><h2>Пальцы уже всё помнят</h2><p>Оставьте клавиши Finder или включите клавиши Windows. Нажмите несколько на своей клавиатуре и посмотрите, что они делают.</p>
+  <div class="text"><h2>Пальцы уже всё помнят</h2><p>Оставьте клавиши Finder или включите клавиши Windows, а по ⌥⌘E открывайте WinEx из любой программы, как по Win+E. Нажмите несколько на своей клавиатуре и посмотрите, что они делают.</p>
     <div class="switch" id="mode" role="group"><button type="button" aria-pressed="false">Как в Finder</button><button type="button" aria-pressed="true">Как в Windows</button></div>
   </div>
   <ul class="keylist" id="keylist"></ul>
 </section>
 
+<section id="places" class="sec place-sec">
+  <h2>Всё, что вы подключите</h2>
+  <dl>
+    <div><dt>Диски из Windows</dt><dd>macOS умеет только читать диски NTFS. WinEx ещё и записывает на них, а флешку сотрёт в NTFS, exFAT или FAT32 прямо из правого клика.</dd></div>
+    <div><dt>iPhone и iPad</dt><dd>По кабелю или по Wi‑Fi. Смотрите фото и копируйте файлы в приложения на устройстве и обратно.</dd></div>
+    <div><dt>Серверы и сетевые папки</dt><dd>Откройте любой сервер по SSH со своими ключами или общую папку дома. Если связь по SSH пропадёт, папка останется открытой и подключится сама.</dd></div>
+  </dl>
+</section>
+
 <section id="rename" class="sec ren-sec">
-  <div class="text"><h2>Сто файлов переименовать разом</h2><p>Печатайте в полях. Все новые имена видны до того, как что-то изменится, а расширения остаются прежними.</p></div>
+  <div class="text"><h2>Сто файлов переименовать разом</h2><p>Печатайте в полях. Все новые имена видны до того, как что-то изменится, а расширения остаются прежними. Частые правила можно сохранить как шаблон.</p></div>
   <form class="ren" id="ren" autocomplete="off">
     <div class="fields">
       <label>Новое имя<input name="newName"></label>
@@ -146,7 +180,7 @@
 </section>
 
 <section id="search" class="sec find-sec">
-  <h2>Спросите ровно то, что нужно</h2><p>Ищите по имени, типу и размеру одной строкой. Фильтры здесь те же, что в приложении.</p>
+  <h2>Поиск с точными фильтрами</h2><p>Ищите по имени, типу, размеру и дате одной строкой или по словам внутри файлов. Фильтры здесь те же, что в приложении.</p>
   <div class="find-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5L22 22"/></svg><input id="q" type="text" spellcheck="false" autocapitalize="off" aria-label="Поиск по файлам этой страницы"></div>
   <div class="queries" id="queries"></div>
   <p class="found" id="found" aria-live="polite"></p>
@@ -155,22 +189,22 @@
 
 <section id="more" class="sec more-sec">
   <div class="more-left"><div class="big-folder" id="bigfolder" aria-hidden="true"></div><p id="more-text" aria-live="polite"></p></div>
-  <div><h2>И это ещё не вся папка</h2><ul id="more-list"></ul></div>
+  <div><h2>И это ещё не вся папка</h2><ul id="more-list"><li><button type="button">Приложения удаляются целиком</button><p>WinEx находит настройки и кэш, которые приложение оставляет, и отправляет всё в Корзину вместе с ним.</p></li><li><button type="button">Архивы открываются как папки</button><p>Загляните в ZIP, 7z, RAR и TAR в той же вкладке и достаньте только нужный файл. С паролями тоже работает.</p></li><li><button type="button">Фильтры в каждом столбце</button><p>Нажмите стрелку в заголовке столбца и отметьте, что показать: только PDF, только за эту неделю, только большие.</p></li><li><button type="button">iPhone вместо сканера</button><p>Щёлкните в папке правой кнопкой и выберите iPhone. Скан или снимок сразу окажется в ней.</p></li><li><button type="button">Вкладки можно отрывать</button><p>Вытащите вкладку, и она станет окном. Закрыли случайно? ⇧⌘T вернёт её.</p></li><li><button type="button">Отмена для всего</button><p>У переименований, переносов, копий, тегов и Корзины одна история. ⌘Z отменяет их по очереди.</p></li><li><button type="button">Копирование с паузой</button><p>График скорости, оставшееся время, пауза и отмена. Если имена совпали, решаете по каждому файлу.</p></li><li><button type="button">Просмотр без открытия</button><p>Нажмите пробел для быстрого просмотра, держите сбоку панель предпросмотра или включите видео прямо на значке.</p></li><li><button type="button">Папки в Dock</button><p>Стопка раскрывается веером, сеткой или списком, а её папки открываются в WinEx.</p></li><li><button type="button">Снимки рабочего стола</button><p>WinEx каждый день запоминает, где лежат значки на всех мониторах. Любую расстановку можно вернуть щелчком.</p></li></ul></div>
 </section>
 
 <section id="get" class="sec get-sec">
   <div class="get-top">
     <h2>Наведите порядок в файлах</h2>
     <button type="button" class="mouth" id="mouth" aria-label="Открыть папку"></button>
-    <a class="btn btn-big dl" href="https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip">Скачать для Mac</a>
-    <p>Нужен Mac с чипом Apple и macOS 26 или новее. <span id="ver">Версия 0.9.59, 15 МБ.</span></p>
+    <a class="btn btn-big dl" href="https://github.com/dancheskus/WinEx/releases/download/v0.9.59/WinEx-0.9.59.zip">Скачать для Mac</a><button type="button" class="btn btn-big send" hidden>Отправить ссылку на Mac</button>
+    <p>Бесплатно, без регистрации и слежки. Нужен Mac с чипом Apple и macOS 26 или новее. <span id="ver">Версия 0.9.59, 15 МБ.</span></p>
   </div>
   <ol class="steps"><li>Распакуйте архив и перенесите WinEx в «Программы».</li><li>Откройте его один раз. macOS откажет, потому что WinEx не подписан платным сертификатом Apple. В «Системных настройках» ▸ «Конфиденциальность и безопасность» нажмите «Всё равно открыть».</li><li>Дальше поможет мастер настройки: доступ, клавиши, рабочий стол. Потом WinEx обновляется сам.</li></ol>
 </section>
 </main>
 
-<footer><p>WinEx — независимое приложение, не связанное с Apple и Microsoft.</p><a href="https://github.com/dancheskus/WinEx/releases">Все версии</a></footer>
-<script>window.T = {"wins":["WinEx","Браузер","Заметки"],"snapAsk":"Поставить сюда: {w}","gb":"ГБ","mb":"МБ","kb":"КБ","dec":",","items":"18 элементов","marked":"В Корзину: {n}, освободится {s}","version":"Версия {v}, {s}","files":["Работа","Лиссабон","Музыка","Праздник.mov","Экран.mov","Закат.jpg","Горы.png","Кот.jpg","Пляж.heic","Договор.pdf","Билет.pdf","Бюджет.xlsx","Заметки.txt","Отчёт.docx","Фото.zip","Шрифты.7z","Демо.mp3","Копия.iso"],"types":{"folder":"Папка","movie":"Видео","image":"Изображение","pdf":"PDF","sheet":"Таблица","doc":"Документ","zip":"Архив","audio":"Аудио","iso":"Образ диска"},"hints":{"idle":"Наведите на команду, чтобы узнать, что она делает.","cut":"Папка бледнеет, пока вы её куда-нибудь не вставите.","copy":"Скопировано. ⌘V вставит куда угодно, даже в Finder.","rename":"Введите новое имя и нажмите Return.","share":"AirDrop, Почта, Сообщения и другие ваши приложения.","delete":"Отправляется в Корзину. ⌘Z вернёт обратно.","open":"Откроется здесь или в новой вкладке.","openWith":"Все приложения, которые это открывают, и любое другое на выбор.","copyPath":"Копирует ~/Documents/{name}.","duplicate":"Делает копию рядом с оригиналом.","alias":"Ярлык, который открывается в WinEx.","compress":"ZIP, 7z, TAR или TAR.GZ. Потом архив открывается как папка.","tag":"Папка красится в цвет тега, а сами теги общие с Finder.","tags":"Свои теги, цвета и избранное.","properties":"Размер, даты, данные камеры, кодеки, права доступа.","undone":"Всё снова на месте.","copySuffix":" копия"},"keys":["Открыть","Переименовать","На уровень выше","Назад / вперёд","Поиск","Адресная строка","Обновить","В Корзину","Удалить навсегда","Контекстное меню"],"renameTo":"Лиссабон","same":"без изменений","queries":["тип:изображение","расширение:pdf","размер:>1ГБ","тип:видео,музыка","размер:\u003c5МБ"],"found":"Найдено: {n} из 18","more":[["Архивы открываются как папки","Загляните в ZIP, 7z, RAR и TAR в той же вкладке и достаньте только нужный файл. С паролями тоже работает."],["Серверы как обычные папки","Подключайтесь по SSH со своими ключами. Если связь пропадёт, папка останется открытой и подключится сама."],["Флешки из Windows","На диски NTFS можно записывать, а не только читать их. Флешку можно переименовать, и имя останется на ней самой."],["Форматирование дисков","Сотрите флешку в NTFS, exFAT или FAT32 прямо из правого клика, без «Дисковой утилиты»."],["Вкладки можно отрывать","Вытащите вкладку, и она станет окном. Бросьте её на другое окно, и она переедет туда."],["Отмена для всего","У переименований, переносов, копий, тегов и Корзины одна история. ⌘Z отменяет их по очереди."],["Копирование с паузой","График скорости, оставшееся время, пауза и отмена. Если имена совпали, решаете по каждому файлу."],["Просмотр без открытия","Нажмите пробел для быстрого просмотра или держите сбоку панель предпросмотра."],["Приложения удаляются целиком","WinEx находит настройки и кэш, которые приложение оставляет, и отправляет всё в Корзину вместе с ним."],["iPhone и iPad","Подключите кабелем и смотрите фото и документы приложений прямо в окне."],["Папки в Dock","Стопка раскрывается веером, сеткой или списком, а её папки открываются в WinEx."],["Снимки рабочего стола","WinEx каждый день запоминает, где лежат значки. Любую расстановку можно вернуть щелчком."]]}; T.lang = 'ru'</script>
+<footer><p>WinEx — независимое приложение, не связанное с Apple и Microsoft.</p><a href="https://github.com/dancheskus/WinEx/issues">Предложить идею или сообщить о проблеме</a><a href="https://github.com/dancheskus/WinEx/releases">Все версии</a></footer>
+<script>window.T = {"wins":["WinEx","Браузер","Заметки"],"snapAsk":"Поставить сюда: {w}","gb":"ГБ","mb":"МБ","kb":"КБ","dec":",","items":"18 элементов","marked":"В Корзину: {n}, освободится {s}","version":"Версия {v}, {s}","files":["Работа","Лиссабон","Музыка","Праздник.mov","Экран.mov","Закат.jpg","Горы.png","Кот.jpg","Пляж.heic","Договор.pdf","Билет.pdf","Бюджет.xlsx","Заметки.txt","Отчёт.docx","Фото.zip","Шрифты.7z","Демо.mp3","Копия.iso"],"types":{"folder":"Папка","movie":"Видео","image":"Изображение","pdf":"PDF","sheet":"Таблица","doc":"Документ","zip":"Архив","audio":"Аудио","iso":"Образ диска"},"hints":{"idle":"Меню работает: попробуйте любую команду на этой папке.","openApp":"Отдельный пункт может быть у любой программы, для выбранных типов файлов.","openTerm":"Терминал, iTerm, Warp, Ghostty или любой другой.","cut":"Папка бледнеет, пока вы её куда-нибудь не вставите.","copy":"Скопировано. ⌘V вставит куда угодно, даже в Finder.","rename":"Введите новое имя и нажмите Return.","share":"AirDrop, Почта, Сообщения и другие ваши приложения.","delete":"Отправляется в Корзину. ⌘Z вернёт обратно.","open":"Откроется здесь или в новой вкладке.","openWith":"Все приложения, которые это открывают, и любое другое на выбор.","copyPath":"Копирует ~/Documents/{name}.","duplicate":"Делает копию рядом с оригиналом.","alias":"Ярлык, который открывается в WinEx.","compress":"ZIP, 7z, TAR или TAR.GZ. Потом архив открывается как папка.","tag":"Папка красится в цвет тега, а сами теги общие с Finder.","tags":"Свои теги и цвета. Вы решаете, какие из них будут кружками в меню.","properties":"Размер, даты, данные камеры, кодеки, права доступа.","undone":"Всё снова на месте.","copySuffix":" копия"},"keys":["Открыть","Переименовать","На уровень выше","Назад / вперёд","Поиск","Адресная строка","Обновить","В Корзину","Удалить навсегда","Контекстное меню"],"renameTo":"Лиссабон","same":"без изменений","queries":["тип:изображение","расширение:pdf","размер:>1ГБ","тип:видео,музыка","дата:>2026-12-01"],"found":"Найдено: {n} из 18","more":[["Приложения удаляются целиком","WinEx находит настройки и кэш, которые приложение оставляет, и отправляет всё в Корзину вместе с ним."],["Архивы открываются как папки","Загляните в ZIP, 7z, RAR и TAR в той же вкладке и достаньте только нужный файл. С паролями тоже работает."],["Фильтры в каждом столбце","Нажмите стрелку в заголовке столбца и отметьте, что показать: только PDF, только за эту неделю, только большие."],["iPhone вместо сканера","Щёлкните в папке правой кнопкой и выберите iPhone. Скан или снимок сразу окажется в ней."],["Вкладки можно отрывать","Вытащите вкладку, и она станет окном. Закрыли случайно? ⇧⌘T вернёт её."],["Отмена для всего","У переименований, переносов, копий, тегов и Корзины одна история. ⌘Z отменяет их по очереди."],["Копирование с паузой","График скорости, оставшееся время, пауза и отмена. Если имена совпали, решаете по каждому файлу."],["Просмотр без открытия","Нажмите пробел для быстрого просмотра, держите сбоку панель предпросмотра или включите видео прямо на значке."],["Папки в Dock","Стопка раскрывается веером, сеткой или списком, а её папки открываются в WinEx."],["Снимки рабочего стола","WinEx каждый день запоминает, где лежат значки на всех мониторах. Любую расстановку можно вернуть щелчком."]]}; T.lang = 'ru'</script>
 <script src="../app.js"></script>
 </body>
 </html>
