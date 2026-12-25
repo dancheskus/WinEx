@@ -1,6 +1,6 @@
 # WinEx
 
-The best of Windows and Mac in one file manager for macOS.
+A file manager and workspace organizer for Mac.
 
 [**Website**](https://dancheskus.github.io/WinEx/) · [**Download**](https://github.com/dancheskus/WinEx/releases/latest) · [**Report a problem**](https://github.com/dancheskus/WinEx/issues)
 
@@ -26,3 +26,5 @@ WinEx comes with these programs, each under its own licence:
   restriction. [Its source](https://github.com/ip7z/7zip/releases/tag/26.06).
 - [rclone](https://rclone.org) 1.76.0, modified, under the MIT licence.
 - [OpenSSH](https://www.openssh.com/portable.html) 10.6p2 (`sftp-server`), under its BSD-style licence.
+- [ntfs-3g](https://github.com/tuxera/ntfs-3g) 2026.12.17 (`winex-ntfs`, `winex-mkntfs`), modified, under the
+  GNU GPL, version 2 or later. The complete source is `winex-ntfs-source-<version>.tar.gz` in each release.

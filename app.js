@@ -202,7 +202,7 @@ sort(); F.forEach(f => f.row = f.place); layout(); readScroll(); ts = raw; say()
 vis(stage, on => on ? start() : running = false)
 
 /* ---------- Address bar ---------- */
-const places = $('#places'), crumb = $('#crumb'), secIds = ['menu', 'keys', 'rename', 'search', 'more', 'get']
+const places = $('#places'), crumb = $('#crumb'), secIds = ['windows', 'menu', 'keys', 'rename', 'search', 'more', 'get']
 T.nav.forEach((n, i) => { const li = el('li'), a = el('a', '', n); a.href = i < 5 ? '#top' : '#' + secIds[i - 5]; a.onclick = e => { e.preventDefault(); toggle(false); const y = i < 5 ? stage.offsetTop + (stage.offsetHeight - H) * i / 4 : document.getElementById(secIds[i - 5]).offsetTop; scrollTo({ top: y, behavior: still.matches ? 'auto' : 'smooth' }) }; li.append(a); places.append(li) })
 const toggle = on => { places.hidden = !on; crumb.setAttribute('aria-expanded', on) }
 crumb.onclick = () => toggle(places.hidden)
@@ -218,6 +218,50 @@ $$('[data-lang]').forEach(a => a.addEventListener('click', () => { try { localSt
 
 // Opened as a file, a folder link needs its page's name
 if (location.protocol === 'file:') $$('[data-lang]').forEach(a => a.href = a.getAttribute('href') + 'index.html')
+
+/* ---------- Windows ---------- */
+// Where a window is → where the arrow takes it (one display), as WinEx does
+const SPOT = { full: [0, 0, 100, 100], left: [0, 0, 50, 100], right: [50, 0, 50, 100], tl: [0, 0, 50, 50], tr: [50, 0, 50, 50], bl: [0, 50, 50, 50], br: [50, 50, 50, 50] }
+const GO = { // left, right, up, down
+  free: ['left', 'right', 'full', 'min'], full: ['left', 'right', 'full', 'free'], left: ['right', 'free', 'tl', 'bl'], right: ['free', 'left', 'tr', 'br'],
+  tl: ['tr', 'tr', 'full', 'left'], tr: ['tl', 'tl', 'full', 'right'], bl: ['br', 'br', 'left', 'min'], br: ['bl', 'bl', 'right', 'min'], min: ['min', 'min', 'free', 'min'],
+}
+const REST = { left: 'right', right: 'left', tl: 'bl', tr: 'br', bl: 'tl', br: 'tr' }
+const INSIDE = [
+  [0, 1, 2, 3, 4, 5].map(i => `<g transform="translate(${i % 3 * 64} ${(i / 3 | 0) * 58})"><path d="M4 8h16l5 6h27v32H4z" fill="${['#45a5ff', '#ff8a5c', '#c884ff', '#ffce46', '#33cc5c', '#45a5ff'][i]}"/></g>`).join(''),
+  '<rect width="190" height="14" rx="7" fill="#e3eaf8"/><rect y="24" width="190" height="56" rx="6" fill="#a9ceff"/><rect y="90" width="150" height="7" rx="3" fill="#c6d1e8"/><rect y="104" width="110" height="7" rx="3" fill="#c6d1e8"/>',
+  '<rect width="96" height="11" rx="4" fill="#ffce46"/>' + [24, 40, 56, 72, 88].map((y, i) => `<rect y="${y}" width="${[180, 160, 172, 120, 150][i]}" height="7" rx="3" fill="#d5dcec"/>`).join(''),
+]
+const screen_ = $('#screen'), FREE = [[14, 16, 52, 58], [36, 8, 50, 56], [30, 34, 48, 54]]
+const wins = T.wins.map((n, i) => { const d = el('div', 'w', `<b><i></i><i></i><i></i><span>${n}</span></b><div><svg viewBox="0 0 190 116" preserveAspectRatio="xMinYMin meet">${INSIDE[i]}</svg></div>`); screen_.append(d); d.onpointerdown = () => { active = i; ask(null) }; return { d, n, at: 'free' } })
+let active = 0, order = 3, snapOn = false
+function place() {
+  wins.forEach((w, i) => {
+    const [x, y, wd, h] = SPOT[w.at] || FREE[i]
+    Object.assign(w.d.style, { left: x + '%', top: y + '%', width: wd + '%', height: h + '%' })
+    w.d.classList.toggle('on', i === active); w.d.classList.toggle('min', w.at === 'min')
+  })
+  wins[active].d.style.zIndex = ++order
+}
+function ask(spot) { // the other windows, for the space left
+  screen_.querySelector('.pick')?.remove(); place()
+  const rest = wins.filter((w, i) => i !== active && w.at === 'free')
+  if (!spot || !rest.length || wins.some((w, i) => i !== active && w.at === spot)) return
+  const p = el('div', 'pick'), [x, y, wd, h] = SPOT[spot]
+  Object.assign(p.style, { left: x + 1.5 + '%', top: y + 2 + '%', width: wd - 3 + '%', height: h - 4 + '%', zIndex: ++order })
+  rest.forEach(w => { const b = el('button', '', w.n); b.type = 'button'; b.setAttribute('aria-label', T.snapAsk.replace('{w}', w.n)); b.onclick = () => { w.at = spot; active = wins.indexOf(w); ask(null) }; p.append(b) })
+  screen_.append(p)
+}
+const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
+function snap(key) { const w = wins[active]; w.at = GO[w.at][ARROWS.indexOf(key)]; ask(REST[w.at]) }
+$$('[data-snap]').forEach(b => b.onclick = () => snap(b.dataset.snap))
+vis(screen_, on => snapOn = on)
+addEventListener('keydown', e => {
+  if (!snapOn || !e.ctrlKey || !e.altKey || !ARROWS.includes(e.key)) return
+  e.preventDefault(); snap(e.key)
+  const b = $(`[data-snap=${e.key}]`); b.classList.add('lit'); clearTimeout(b.t); b.t = setTimeout(() => b.classList.remove('lit'), 250)
+})
+place()
 
 /* ---------- Right click ---------- */
 const spot = $('#spot'), hint = $('#hint'), undo = $('#undo'), history = []
@@ -313,7 +357,7 @@ T.queries.forEach(t => { const b = el('button'); b.type = 'button'; b.textConten
 q.oninput = find; q.value = T.queries[0]; find()
 
 /* ---------- More ---------- */
-const SYM = ['M4 4h16v5H4zM5 9v11h14V9M10 13h4', 'M4 4h16v6H4zM4 14h16v6H4zM7.5 7h.1M7.5 17h.1', 'M3 20V8h7l2-4h9v16z', 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3', 'M4 20V4M4 20h16M7 15l4-5 3 3 5-7', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15', 'M7 2h10v20H7zM11 19h2', 'M3 17h18M6 13V7h5v6zM13 13V7h5v6z', 'M3 7h4l2-3h6l2 3h4v13H3zM12 9.5a4 4 0 100 8 4 4 0 000-8']
+const SYM = ['M4 4h16v5H4zM5 9v11h14V9M10 13h4', 'M4 4h16v6H4zM4 14h16v6H4zM7.5 7h.1M7.5 17h.1', 'M3 20V8h7l2-4h9v16z', 'M8 9h8v12H8zM10 9V3h4v6M11 6h.1M13 6h.1', 'M4 15L14 5l6 6-9 9H8zM9 10l6 6M8 20h12', 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3', 'M4 20V4M4 20h16M7 15l4-5 3 3 5-7', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15', 'M7 2h10v20H7zM11 19h2', 'M3 17h18M6 13V7h5v6zM13 13V7h5v6z', 'M3 7h4l2-3h6l2 3h4v13H3zM12 9.5a4 4 0 100 8 4 4 0 000-8']
 const BACK = '<svg viewBox="0 0 596 480"><path d="M18 440V50Q18 12 56 12h150q24 0 38 20l28 34h268q38 0 38 38v336z" fill="#e29614"/></svg>'
 const FRONT = '<svg class="front" viewBox="0 0 596 480"><rect y="102" width="596" height="368" rx="38" fill="#ffce46"/><path d="M0 330h596v74H0z" fill="#1f79ee"/><rect x="30" y="102" width="536" height="8" rx="4" fill="#fff" opacity=".6"/></svg>'
 const big = $('#bigfolder'), mt = $('#more-text'); big.innerHTML = BACK + '<div></div>' + FRONT
