@@ -201,19 +201,7 @@ zones.forEach((z, i) => z.firstElementChild.onclick = e => { zoneOpen[i] = zoneO
 sort(); F.forEach(f => f.row = f.place); layout(); readScroll(); ts = raw; say()
 vis(stage, on => on ? start() : running = false)
 
-/* ---------- Address bar ---------- */
-const places = $('#places'), crumb = $('#crumb'), secIds = ['windows', 'menu', 'keys', 'rename', 'search', 'more', 'get']
-T.nav.forEach((n, i) => { const li = el('li'), a = el('a', '', n); a.href = i < 5 ? '#top' : '#' + secIds[i - 5]; a.onclick = e => { e.preventDefault(); toggle(false); const y = i < 5 ? stage.offsetTop + (stage.offsetHeight - H) * i / 4 : document.getElementById(secIds[i - 5]).offsetTop; scrollTo({ top: y, behavior: still.matches ? 'auto' : 'smooth' }) }; li.append(a); places.append(li) })
-const toggle = on => { places.hidden = !on; crumb.setAttribute('aria-expanded', on) }
-crumb.onclick = () => toggle(places.hidden)
-addEventListener('click', e => { if (!e.target.closest('.address')) toggle(false) })
-addEventListener('keydown', e => { if (e.key === 'Escape' && !places.hidden) { toggle(false); crumb.focus() } })
-let here = -1
-function where() {
-  let i = Math.round(raw)
-  secIds.forEach((id, n) => { if (document.getElementById(id).getBoundingClientRect().top < innerHeight * .5) i = 5 + n })
-  if (i !== here) { here = i; $('#crumb-text').textContent = T.nav[i]; places.querySelectorAll('a').forEach((a, n) => n === i ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')) }
-}
+/* ---------- Languages ---------- */
 $$('[data-lang]').forEach(a => a.addEventListener('click', () => { try { localStorage.setItem('lang', a.dataset.lang) } catch {} }))
 
 // Opened as a file, a folder link needs its page's name
@@ -397,7 +385,6 @@ vis($('#get'), on => { if (!on || asked) return; asked = true
     $$('.dl').forEach(a => a.href = z.browser_download_url); $('#ver').textContent = T.version.replace('{v}', j.tag_name.replace(/^v/, '')).replace('{s}', size(Math.round(z.size / 1e6))) + '.'
   }).catch(() => {})
 })
-addEventListener('scroll', () => { readScroll(); where() }, { passive: true })
-let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); readScroll(); where() }, 60) })
-where()
+addEventListener('scroll', () => { readScroll() }, { passive: true })
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); readScroll() }, 60) })
 })()
