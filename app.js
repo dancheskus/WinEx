@@ -51,6 +51,10 @@ function icon(kind, c) {
 const F = DATA.map((d, i) => ({ i, name: T.files[i], kind: d[0], mb: d[1], date: new Date(d[2] + 'T12:00'), color: d[3], zone: d[4], dx: d[5], dy: d[6], mx: d[7], my: d[8], s: d[9], r: d[10],
   type: T.types[d[0]], x: 0, y: 0, ox: 0, oy: 0, vx: 0, vy: 0, hov: 0, row: i, lx: null, order: ((i * 7) % 18) / 17 }))
 
+// The first screen: these already lie in the window's list, the others are strewn over it (x, y in parts of the window)
+for (const i of [0, 1, 2, 9, 11, 13]) F[i].home = 0
+const MESS = { 3: [.37, .67], 4: [.97, .58], 5: [.60, .61], 6: [.52, .84], 7: [.80, .73], 8: [1, .13], 10: [.10, .77], 12: [.02, .94], 14: [.94, .90], 15: [.69, .93], 16: [.23, .60], 17: [.30, .92] }
+
 /* ---------- The stage ---------- */
 const stage = $('#top'), pin = $('#pin'), win = $('#win'), content = $('#content'), layer = $('#files'), hoverBar = $('#hover'), status = $('#status')
 const caps = $$('.cap'), zones = $$('.zone'), zoneOpen = [1, 1, 1], zoneK = [1, 1, 1]
@@ -61,7 +65,7 @@ for (const f of F) {
   f.ico = el('div', 'ico', icon(f.kind, f.color)); f.lab = el('div', 'lab', `${f.name}<small>${size(f.mb)}</small>`); f.small = f.lab.lastChild
   layer.append(f.bub, f.meta, f.ico, f.lab)
 }
-let W, H, C, R, phone, messTop, rowH, grid, zoneRects, zoneSpots = [], bubbles = []
+let W, H, C, R, phone, messTop, drop,  rowH, grid, zoneRects, zoneSpots = [], bubbles = []
 function pack() { // circles by size, pulled to the middle until they touch
   const total = F.reduce((s, f) => s + f.mb, 0), area = C.w * C.h * .56
   const cs = F.map(f => ({ r: Math.max(phone ? 10 : 15, Math.sqrt(area * f.mb / total / Math.PI)), a: f.i * 2.4, d: 40 + f.i * 14 })).map(c => ({ r: c.r, x: Math.cos(c.a) * c.d, y: Math.sin(c.a) * c.d }))
@@ -83,6 +87,7 @@ function layout() {
   let x = R.x, y = R.y, n = content
   while (n !== win) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent }
   C = { x, y, w: content.offsetWidth, h: content.offsetHeight }
+  drop = phone ? messTop - R.y : 0 // there the window waits lower on the first screen
   rowH = clamp(C.h / 18, 23, 34); hoverBar.style.height = rowH + 'px'
   const cols = C.w > 540 ? 5 : 4, rows = Math.ceil(18 / cols)
   grid = { cols, cw: C.w / cols, ch: C.h / rows, max: Math.min(C.w / cols * .74, C.h / rows - 34, 110) }
@@ -105,6 +110,7 @@ const coll = new Intl.Collator(T.lang)
 function sort() {
   const val = { name: (a, b) => (a.kind !== 'folder') - (b.kind !== 'folder') || coll.compare(a.name, b.name), date: (a, b) => a.date - b.date, type: (a, b) => coll.compare(a.type, b.type) || coll.compare(a.name, b.name), size: (a, b) => a.mb - b.mb }[sortKey]
   ;[...F].sort((a, b) => sortUp ? val(a, b) : -val(a, b)).forEach((f, i) => f.place = i)
+  F.filter(f => f.home != null).sort((a, b) => a.place - b.place).forEach((f, i) => f.home = i)
   $$('#cols button').forEach(b => b.dataset.sort === sortKey ? b.setAttribute('aria-sort', sortUp ? 'ascending' : 'descending') : b.removeAttribute('aria-sort'))
 }
 $('#cols').onclick = e => { const k = e.target.dataset.sort; if (!k) return; sortUp = k === sortKey ? !sortUp : k !== 'size' && k !== 'date'; sortKey = k; sort() }
@@ -113,7 +119,8 @@ $('#cols').onclick = e => { const k = e.target.dataset.sort; if (!k) return; sor
 function pose(f, scene, raw, now) {
   if (scene === 0) {
     const s = f.s * (phone ? .56 : clamp(W / 1440, .7, 1.15)), t = still.matches ? 0 : now / 1000
-    return { x: (phone ? f.mx : f.dx) * W + Math.sin(t * .7 + f.i) * 5, y: (phone ? lerp(messTop, H - 34, (f.my - .59) / .36) : f.dy * H) + Math.cos(t * .9 + f.i * 2) * 6, s, r: f.r, lx: 0, ly: s / 2 + 2, la: 1, lo: phone ? 0 : 1, mo: 0, b: 0, o: 1, so: 0 }
+    const [mx, my] = MESS[f.i] || [0, 0], under = Math.min(C.y + drop + 6.6 * rowH, H - 70)
+    return { x: (phone ? f.mx * W : R.x + mx * R.w) + Math.sin(t * .7 + f.i) * 5, y: (phone ? lerp(under, H - 34, (f.my - .59) / .36) : R.y + my * R.h) + Math.cos(t * .9 + f.i * 2) * 6, s, r: f.r, lx: 0, ly: s / 2 + 2, la: 1, lo: 0, mo: 0, b: 0, o: 1, so: 0 }
   }
   if (scene === 1) { const y = C.y + (f.row + .5) * rowH, o = y + rowH / 2 <= C.y + C.h + 2 ? 1 : 0; return { x: C.x + 26, y, s: rowH * .8, r: 0, lx: 20, ly: -8, la: 0, lo: o, mo: o, b: 0, o, so: 0 } }
   if (scene === 2) {
@@ -139,30 +146,32 @@ function frame(now) {
   ts = still.matches ? Math.round(raw) : ts + (raw - ts) * (1 - Math.exp(-dt * 9))
   if (Math.abs(raw - ts) < .0004) ts = raw
   const a = Math.min(3, Math.floor(ts)), k = clamp((ts - a - .14) / .66), scene = Math.round(ts), step = 60 * dt
-  if (scene !== seen) { seen = scene; near = null; pin.classList.toggle('dark', scene >= 3); pin.classList.toggle('nocols', scene !== 1); layer.classList.toggle('ink', scene === 1 || scene === 2); say() }
+  if (scene !== seen) { seen = scene; near = null; pin.classList.toggle('dark', scene >= 3); pin.classList.toggle('nocols', scene > 1); layer.classList.toggle('ink', scene < 3); say() }
 
   caps.forEach((c, i) => { const o = clamp(1 - (Math.abs(ts - i) - .2) / .2); c.style.opacity = o; c.style.visibility = o > .01 ? 'visible' : 'hidden'; c.style.marginTop = (i - ts) * 90 + 'px' })
   const wi = ease(clamp((ts - .12) / .55)), wo = ease(clamp((ts - 3.12) / .5))
-  win.style.opacity = wi * (1 - wo); win.style.visibility = wi * (1 - wo) > .01 ? 'visible' : 'hidden'
-  win.style.transform = `translateY(${(1 - wi) * H * .5}px) scale(${lerp(.86, 1, wi) + wo * .12})`
+  win.style.opacity = 1 - wo; win.style.visibility = wo < .99 ? 'visible' : 'hidden'
+  win.style.transform = `translateY(${(1 - wi) * drop}px) scale(${1 + wo * .12})`
   zones.forEach((z, i) => { zoneK[i] += (zoneOpen[i] - zoneK[i]) * (1 - Math.exp(-dt * 11)); const o = ease(clamp((ts - 3.3 - i * .08) / .4)); z.style.opacity = o; z.style.visibility = o > .01 ? 'visible' : 'hidden'; z.style.transform = `translateY(${(1 - o) * 60}px)`; z.style.clipPath = zoneOpen[i] ? 'inset(0 0 0 0 round 18px)' : `inset(0 0 ${zoneRects[i].h - 38}px 0 round 18px)` })
 
   let hoverRow = false
   const push = [1, 0, .35, .4, .3][scene]
   for (const f of F) {
     const q = 1 - Math.exp(-dt * 9), gx = f.place % grid.cols, gy = Math.floor(f.place / grid.cols)
-    f.row += (f.place - f.row) * q; f.gx = f.gx == null ? gx : f.gx + (gx - f.gx) * q; f.gy = f.gy == null ? gy : f.gy + (gy - f.gy) * q
-    const A = pose(f, a, ts, now), B = pose(f, a + 1, ts, now), e = still.matches ? Math.round(k) : ease(clamp(k * 1.45 - f.order * .45)), P = {}
+    const settled = f.home != null && a === 0
+    f.row += ((settled && ts < .3 ? f.home : f.place) - f.row) * q; f.gx = f.gx == null ? gx : f.gx + (gx - f.gx) * q; f.gy = f.gy == null ? gy : f.gy + (gy - f.gy) * q
+    const B = pose(f, a + 1, ts, now), A = settled ? B : pose(f, a, ts, now), e = still.matches ? Math.round(k) : ease(clamp(k * 1.45 - f.order * .45)), P = {}
     for (const n of ['x', 'y', 's', 'r', 'lx', 'ly', 'la', 'lo', 'mo', 'b', 'o', 'so']) P[n] = lerp(A[n], B[n], e)
     P.cy = lerp(A.cy || 0, B.cy || 0, e)
     // Between scenes files fly along an arc, turning a little
-    const arc = Math.sin(Math.PI * e), side = f.i % 2 ? 1 : -1, ddx = B.x - A.x, ddy = B.y - A.y
+    if (settled) P.y += (1 - wi) * drop
+    const arc = settled ? 0 : Math.sin(Math.PI * e), side = f.i % 2 ? 1 : -1, ddx = B.x - A.x, ddy = B.y - A.y
     P.x += -ddy * .16 * arc * side; P.y += ddx * .16 * arc * side; P.r += arc * 24 * side
     // The mouse pushes files aside; a held file follows it, a thrown one springs back
     const px = P.x + f.ox, py = P.y + f.oy
     if (held === f) { f.vx = (mouse.x - px) * .35; f.vy = (mouse.y - py) * .35 }
     else {
-      if (mouse.on && push && !held && near !== f) { const dx = px - mouse.x, dy = py - mouse.y, d = Math.hypot(dx, dy) || 1, rad = 130; if (d < rad) { const p = (1 - d / rad) * 3.2 * push * step; f.vx += dx / d * p; f.vy += dy / d * p } }
+      if (mouse.on && push && !(settled && scene === 0) && !held && near !== f) { const dx = px - mouse.x, dy = py - mouse.y, d = Math.hypot(dx, dy) || 1, rad = 130; if (d < rad) { const p = (1 - d / rad) * 3.2 * push * step; f.vx += dx / d * p; f.vy += dy / d * p } }
       f.vx -= f.ox * .035 * step; f.vy -= f.oy * .035 * step
       const damp = Math.pow(.88, step); f.vx *= damp; f.vy *= damp
     }
@@ -198,7 +207,7 @@ pin.addEventListener('pointermove', e => {
 })
 pin.addEventListener('pointerleave', () => { mouse.on = false; if (!held) { near = null; say() } })
 zones.forEach((z, i) => z.firstElementChild.onclick = e => { zoneOpen[i] = zoneOpen[i] ? 0 : 1; e.currentTarget.setAttribute('aria-expanded', !!zoneOpen[i]) })
-sort(); F.forEach(f => f.row = f.place); layout(); readScroll(); ts = raw; say()
+sort(); layout(); readScroll(); ts = raw; F.forEach(f => f.row = f.home != null && ts < .3 ? f.home : f.place); say()
 vis(stage, on => on ? start() : running = false)
 
 /* ---------- Languages ---------- */
