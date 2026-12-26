@@ -66,7 +66,7 @@ for (const f of F) {
   layer.append(f.bub, f.meta, f.ico, f.lab)
 }
 // The desktop behind the window: what lies in its zones (the last one is rolled up)
-const desk = $('#desk'), DESK = [[2, [['folder', '#c884ff'], ['zip', '#f0a51c'], ['audio', '#ee4f8b']]], [0, [['folder', '#45a5ff'], ['sheet', '#1f9d57'], ['pdf', '#e5484d']]], [1, []]]
+const desk = $('#desk'), DESK = [[2, [['image', '#39a7f0'], ['folder', '#c884ff'], ['pdf', '#e5484d'], ['zip', '#f0a51c']]], [0, [['doc', '#2f6fe4'], ['folder', '#45a5ff'], ['folder', '#ff8a5c'], ['sheet', '#1f9d57']]], [1, []]]
 const deskZones = DESK.map(([z, icons]) => { const d = el('div', '', `<b>${zones[z].textContent}</b>${icons.length ? `<p>${icons.map(i => icon(...i)).join('')}</p>` : ''}`); desk.append(d); return d })
 let W, H, C, R, phone, messTop, drop,  rowH, grid, zoneRects, zoneSpots = [], bubbles = []
 function pack() { // circles by size, pulled to the middle until they touch
@@ -95,9 +95,10 @@ function layout() {
   const cols = C.w > 540 ? 5 : 4, rows = Math.ceil(18 / cols)
   grid = { cols, cw: C.w / cols, ch: C.h / rows, max: Math.min(C.w / cols * .74, C.h / rows - 34, 110) }
   bubbles = pack()
-  // Beside the window; its edge lies over them a little
-  const side = R.x + R.w - 18, sw = W * .975 - side, half = (R.h - 14) / 2
-  ;[[side, R.y, sw, half], [side, R.y + half + 14, sw, half], [R.x + 24, R.y - 52, Math.min(R.w * .42, 300), 38]].forEach(([x, y, w, h], i) => Object.assign(deskZones[i].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }))
+  // Behind the window: it covers their left part with the icons there, and no edge of theirs is in line with its own
+  const seen = W * .975 - R.x - R.w, over = Math.min(seen * .62, 110), side = R.x + R.w - over, sw = seen + over, top = R.y + 48, half = (R.h - 48 - 56 - 38 - 28) / 2
+  desk.style.setProperty('--over', over + 'px')
+  ;[[side, top, sw, half], [side, top + half + 14, sw, half], [side, top + half * 2 + 28, sw, 38]].forEach(([x, y, w, h], i) => Object.assign(deskZones[i].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }))
   const zw = phone ? R.w : W * .96 - R.x // without the window the zones take its side of the desktop too
   const g = 14, z = phone ? [[0, 0, .44, 1], [.44, 0, .56, .54], [.44, .54, .56, .46]] : [[0, 0, .4, 1], [.4, 0, .6, .55], [.4, .55, .6, .45]]
   zoneRects = z.map(([a, b, c, d]) => ({ x: R.x + a * zw + (a ? g / 2 : 0), y: R.y + b * R.h + (b ? g / 2 : 0), w: c * zw - g / 2, h: d * R.h - (d < 1 ? g / 2 : 0) }))
@@ -427,7 +428,7 @@ T.queries.forEach(t => { const b = el('button'); b.type = 'button'; b.textConten
 q.oninput = find; q.value = T.queries[0]; find()
 
 /* ---------- More ---------- */
-const SYM = ['M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15', 'M4 4h16v5H4zM5 9v11h14V9M10 13h4', 'M3 5h18l-7 8v6l-4 2v-8z', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16', 'M4 15L14 5l6 6-9 9H8zM9 10l6 6M8 20h12', 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3', 'M4 20V4M4 20h16M7 15l4-5 3 3 5-7', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', 'M3 17h18M6 13V7h5v6zM13 13V7h5v6z', 'M3 7h4l2-3h6l2 3h4v13H3zM12 9.5a4 4 0 100 8 4 4 0 000-8']
+const SYM = ['M3 5h18v14H3zM12 5v14', 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z', 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15', 'M4 4h16v5H4zM5 9v11h14V9M10 13h4', 'M3 5h18l-7 8v6l-4 2v-8z', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16', 'M4 15L14 5l6 6-9 9H8zM9 10l6 6M8 20h12', 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3', 'M4 20V4M4 20h16M7 15l4-5 3 3 5-7', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', 'M3 17h18M6 13V7h5v6zM13 13V7h5v6z', 'M3 7h4l2-3h6l2 3h4v13H3zM12 9.5a4 4 0 100 8 4 4 0 000-8']
 const BACK = '<svg viewBox="0 0 596 480"><path d="M18 440V50Q18 12 56 12h150q24 0 38 20l28 34h268q38 0 38 38v336z" fill="#e29614"/></svg>'
 const FRONT = '<svg class="front" viewBox="0 0 596 480"><rect y="102" width="596" height="368" rx="38" fill="#ffce46"/><path d="M0 330h596v74H0z" fill="#1f79ee"/><rect x="30" y="102" width="536" height="8" rx="4" fill="#fff" opacity=".6"/></svg>'
 const big = $('#bigfolder'), mt = $('#more-text'); big.innerHTML = BACK + '<div></div>' + FRONT
