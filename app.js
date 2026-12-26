@@ -53,7 +53,7 @@ const F = DATA.map((d, i) => ({ i, name: T.files[i], kind: d[0], mb: d[1], date:
 
 // The first screen: these already lie in the window's list, the others are strewn over it (x, y in parts of the window)
 for (const i of [0, 1, 2, 9, 11, 13]) F[i].home = 0
-const MESS = { 3: [.37, .67], 4: [.97, .58], 5: [.60, .61], 6: [.52, .84], 7: [.80, .73], 8: [1, .13], 10: [.10, .77], 12: [.02, .94], 14: [.94, .90], 15: [.69, .93], 16: [.23, .60], 17: [.30, .92] }
+const MESS = { 3: [.37, .67], 4: [.97, .66], 5: [.60, .61], 6: [.52, .84], 7: [.79, .75], 8: [.88, .54], 10: [.10, .77], 12: [.02, .94], 14: [.94, .90], 15: [.69, .93], 16: [.23, .60], 17: [.30, .92] }
 
 /* ---------- The stage ---------- */
 const stage = $('#top'), pin = $('#pin'), win = $('#win'), content = $('#content'), layer = $('#files'), hoverBar = $('#hover'), status = $('#status')
@@ -65,6 +65,9 @@ for (const f of F) {
   f.ico = el('div', 'ico', icon(f.kind, f.color)); f.lab = el('div', 'lab', `${f.name}<small>${size(f.mb)}</small>`); f.small = f.lab.lastChild
   layer.append(f.bub, f.meta, f.ico, f.lab)
 }
+// The desktop behind the window: what lies in its zones (the last one is rolled up)
+const desk = $('#desk'), DESK = [[2, [['folder', '#c884ff'], ['zip', '#f0a51c'], ['audio', '#ee4f8b']]], [0, [['folder', '#45a5ff'], ['sheet', '#1f9d57'], ['pdf', '#e5484d']]], [1, []]]
+const deskZones = DESK.map(([z, icons]) => { const d = el('div', '', `<b>${zones[z].textContent}</b>${icons.length ? `<p>${icons.map(i => icon(...i)).join('')}</p>` : ''}`); desk.append(d); return d })
 let W, H, C, R, phone, messTop, drop,  rowH, grid, zoneRects, zoneSpots = [], bubbles = []
 function pack() { // circles by size, pulled to the middle until they touch
   const total = F.reduce((s, f) => s + f.mb, 0), area = C.w * C.h * .56
@@ -92,8 +95,12 @@ function layout() {
   const cols = C.w > 540 ? 5 : 4, rows = Math.ceil(18 / cols)
   grid = { cols, cw: C.w / cols, ch: C.h / rows, max: Math.min(C.w / cols * .74, C.h / rows - 34, 110) }
   bubbles = pack()
+  // Beside the window; its edge lies over them a little
+  const side = R.x + R.w - 18, sw = W * .975 - side, half = (R.h - 14) / 2
+  ;[[side, R.y, sw, half], [side, R.y + half + 14, sw, half], [R.x + 24, R.y - 52, Math.min(R.w * .42, 300), 38]].forEach(([x, y, w, h], i) => Object.assign(deskZones[i].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }))
+  const zw = phone ? R.w : W * .96 - R.x // without the window the zones take its side of the desktop too
   const g = 14, z = phone ? [[0, 0, .44, 1], [.44, 0, .56, .54], [.44, .54, .56, .46]] : [[0, 0, .4, 1], [.4, 0, .6, .55], [.4, .55, .6, .45]]
-  zoneRects = z.map(([a, b, c, d]) => ({ x: R.x + a * R.w + (a ? g / 2 : 0), y: R.y + b * R.h + (b ? g / 2 : 0), w: c * R.w - g / 2, h: d * R.h - (d < 1 ? g / 2 : 0) }))
+  zoneRects = z.map(([a, b, c, d]) => ({ x: R.x + a * zw + (a ? g / 2 : 0), y: R.y + b * R.h + (b ? g / 2 : 0), w: c * zw - g / 2, h: d * R.h - (d < 1 ? g / 2 : 0) }))
   zones.forEach((node, i) => { const r = zoneRects[i]; Object.assign(node.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }) })
   zoneRects.forEach((r, zi) => {
     const own = F.filter(f => f.zone === zi), h = r.h - 48
@@ -150,6 +157,7 @@ function frame(now) {
 
   caps.forEach((c, i) => { const o = clamp(1 - (Math.abs(ts - i) - .2) / .2); c.style.opacity = o; c.style.visibility = o > .01 ? 'visible' : 'hidden'; c.style.marginTop = (i - ts) * 90 + 'px' })
   const wi = ease(clamp((ts - .12) / .55)), wo = ease(clamp((ts - 3.12) / .5))
+  desk.style.opacity = 1 - ease(clamp((ts - 3.05) / .35))
   win.style.opacity = 1 - wo; win.style.visibility = wo < .99 ? 'visible' : 'hidden'
   win.style.transform = `translateY(${(1 - wi) * drop}px) scale(${1 + wo * .12})`
   zones.forEach((z, i) => { zoneK[i] += (zoneOpen[i] - zoneK[i]) * (1 - Math.exp(-dt * 11)); const o = ease(clamp((ts - 3.3 - i * .08) / .4)); z.style.opacity = o; z.style.visibility = o > .01 ? 'visible' : 'hidden'; z.style.transform = `translateY(${(1 - o) * 60}px)`; z.style.clipPath = zoneOpen[i] ? 'inset(0 0 0 0 round 18px)' : `inset(0 0 ${zoneRects[i].h - 38}px 0 round 18px)` })
@@ -325,6 +333,55 @@ addEventListener('keydown', e => {
   if (!m && k !== 'F5') e.preventDefault()
   const li = keylist.children[i]; li.classList.add('lit'); clearTimeout(li.t); li.t = setTimeout(() => li.classList.remove('lit'), 700)
 })
+
+/* ---------- Media to an iPhone: a file flies into its app and comes out with a cover ---------- */
+const mediaFiles = $('#media-files'), phoneBox = $('#phone'), mediaHint = $('#media-hint'), mediaAll = $('#media-all'), TM = T.media
+const LOOK = [['audio', '#ee4f8b'], ['folder', '#45a5ff'], ['movie', '#12306f'], ['movie', '#5a1f66'], ['doc', '#2f6fe4'], ['folder', '#ff8a5c']]
+const art = (w, s) => `<svg viewBox="0 0 ${w} 120" aria-hidden="true">${s}</svg>`
+const COVERS = [
+  art(120, '<path d="M0 0h120v120H0z" fill="#ee4f8b"/><circle cx="84" cy="36" r="20" fill="#ffce46"/><path d="M22 74h70L78 92H38zM56 70V32l26 38z" fill="#fff"/><path d="M0 98q15-10 30 0t30 0 30 0 30 0v22H0z" fill="#a3245a"/>'),
+  art(120, '<path d="M0 0h120v120H0z" fill="#0a2f8f"/><path d="M0 0h120v66H0z" fill="#ff8a5c"/><circle cx="60" cy="66" r="28" fill="#ffce46"/><path d="M0 66h120v54H0z" fill="#0a2f8f"/><path d="M36 76h48M44 88h32M52 100h16" stroke="#ffce46" stroke-width="5" stroke-linecap="round"/>'),
+  art(80, '<path d="M0 0h80v120H0z" fill="#0b1b44"/><path d="M40 0l34 120H6z" fill="#ffce46" opacity=".28"/><path d="M4 120V74h12V56h12v64zM52 120V48h12v18h12v54z" fill="#3b74c9"/><path d="M28 120V38h6V24h4V10h4v14h4v14h6v82z" fill="#ffce46"/><path d="M34 50h12M34 62h12M34 74h12M34 86h12" stroke="#0b1b44" stroke-width="4"/>'),
+  art(80, '<path d="M0 0h80v120H0z" fill="#5a1f66"/><path d="M46 34L0 14v44zM50 34l30-12v28z" fill="#ffce46" opacity=".55"/><path d="M42 44h12l5 54H37z" fill="#fff"/><path d="M41 58h14l1 12H40zM39 82h18l1 10H38z" fill="#ff4d4a"/><path d="M42 28h12v14H42z" fill="#ffce46"/><path d="M40 28l8-9 8 9z" fill="#ff4d4a"/><path d="M0 98h80v22H0z" fill="#2c0d38"/>'),
+  art(80, '<path d="M0 0h80v120H0z" fill="#1f9d57"/><path d="M0 0h8v120H0z" fill="#0b1b44" opacity=".25"/><path d="M20 98V68q0-8 8-8h20l4-16 7 8h9l3 9-13 5v32h-8V82H29v16z" fill="#ff8a5c"/><path d="M20 70q-9-4-6-15" fill="none" stroke="#ff8a5c" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="56" r="1.8" fill="#0b1b44"/><path d="M20 18h48M20 27h30" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'),
+  art(120, '<path d="M0 0h120v120H0z" fill="#39a7f0"/><circle cx="26" cy="28" r="12" fill="#ffce46"/><path d="M0 92q60-34 120 0v28H0z" fill="#f5b22e"/><path d="M64 80q0-26 8-40" fill="none" stroke="#7a4a1d" stroke-width="6" stroke-linecap="round"/><path d="M72 40q-24-14-34 6 18-8 34-6zm0 0q22-16 36 4-18-6-36-4zm0 0q-10-24 14-26-10 12-14 26z" fill="#1f9d57"/><path d="M22 90l12 12M34 90l-12 12" stroke="#e5484d" stroke-width="5" stroke-linecap="round"/>'),
+]
+phoneBox.firstElementChild.append(...TM.apps.map((app, a) => { const s = el('section', '', `<h3>${app}</h3><div></div>`)
+  s.lastChild.append(...[a * 2, a * 2 + 1].map(i => el('div', 'slot', `<div class="cover${COVERS[i].includes('0 0 80') ? ' tall' : ''}">${COVERS[i]}</div><b>${TM.items[i][1]}</b><small>${TM.items[i][2]}</small>`))); return s }))
+const slots = $$('.slot'), sentTo = new Set()
+let round = 0
+const mediaBtns = TM.items.map((it, i) => { const li = el('li'), b = el('button', '', icon(...LOOK[i]) + `<span>${it[0].replace(/([._])/g, '$1<wbr>')}</span>`); b.type = 'button'; b.draggable = true; li.append(b); mediaFiles.append(li)
+  b.onclick = () => sendMedia(i); b.ondragstart = e => { e.dataTransfer.setData('text/plain', it[0]); e.dataTransfer.effectAllowed = 'copy'; dragged = i }; b.ondragend = () => { dragged = -1; phoneBox.classList.remove('over') }
+  return b })
+let dragged = -1
+function mediaState() { const all = sentTo.size === slots.length; mediaAll.textContent = all ? TM.again : TM.all; return all }
+function sendMedia(i, told = true) {
+  if (sentTo.has(i)) return
+  sentTo.add(i); const b = mediaBtns[i], from = b.querySelector('svg'), to = slots[i].firstElementChild, now = round
+  if (told) mediaHint.textContent = TM.items[i][3]
+  const held = document.activeElement === b
+  const a = from.getBoundingClientRect(), z = to.getBoundingClientRect(); b.disabled = true; mediaState()
+  if (held) (mediaBtns.find(x => !x.disabled) || mediaAll).focus({ preventScroll: true })
+  const land = () => { if (now === round) slots[i].classList.add('in') }
+  if (still.matches || !b.animate) return land()
+  const f = el('div', 'media-fly'); f.append(from.cloneNode(true)); const home = $('#media-demo').getBoundingClientRect()
+  Object.assign(f.style, { left: a.left - home.left + 'px', top: a.top - home.top + 'px', width: a.width + 'px', height: a.height + 'px' }); $('#media-demo').append(f)
+  const x = z.left + z.width / 2 - a.left - a.width / 2, y = z.top + z.height / 2 - a.top - a.height / 2
+  f.animate([{ transform: 'none' }, { transform: `translate(${x * .45}px,${y * .45 - 70}px) rotate(-10deg) scale(1.25)`, offset: .5 }, { transform: `translate(${x}px,${y}px) scale(.8)` }], { duration: 620, easing: 'cubic-bezier(.45,0,.3,1)' }).finished.then(land, () => {}).then(() => f.remove())
+}
+mediaAll.onclick = () => {
+  const now = ++round
+  if (sentTo.size === slots.length) { sentTo.clear(); slots.forEach(s => s.classList.remove('in')); mediaBtns.forEach(b => b.disabled = false); mediaHint.textContent = TM.idle; mediaState(); return }
+  round = now - 1
+  const left = TM.items.map((_, i) => i).filter(i => !sentTo.has(i))
+  mediaAll.disabled = true
+  left.forEach((i, n) => setTimeout(() => sendMedia(i, false), still.matches ? 0 : n * 130))
+  setTimeout(() => { mediaAll.disabled = false; mediaState(); mediaHint.textContent = TM.done }, still.matches ? 0 : left.length * 130 + 500)
+}
+phoneBox.ondragover = e => { if (dragged < 0) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; phoneBox.classList.add('over') }
+phoneBox.ondragleave = e => { if (!phoneBox.contains(e.relatedTarget)) phoneBox.classList.remove('over') }
+phoneBox.ondrop = e => { if (dragged < 0) return; e.preventDefault(); phoneBox.classList.remove('over'); const i = dragged; dragged = -1; sendMedia(i) }
+mediaHint.textContent = TM.idle; mediaState()
 
 /* ---------- Renaming ---------- */
 const OLD = ['IMG_4021.jpg', 'IMG_4022.jpg', 'IMG_4025.heic', 'IMG_4031.jpg', 'DSC00817.png', 'IMG_4038.mov'], ren = $('#ren'), rows = $('#ren-rows')
