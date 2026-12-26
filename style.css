@@ -67,12 +67,10 @@ p { max-width: 34em; text-wrap: pretty; }
 .lab small { position: absolute; left: 0; right: 0; top: 100%; text-align: center; font-size: 12px; font-weight: 500; }
 .meta { color: #6a7696 !important; align-items: center; } .meta span { padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bub { border-radius: 50%; pointer-events: auto; cursor: pointer; border: 2px solid; } .bub.off { background: #ff4d4a !important; border-color: #ffb0ae !important; }
-/* The desktop behind the window, already in zones: two and one rolled up, partly under it (--over) */
-.desk > div { position: absolute; border-radius: 18px; background: #ffffff24; overflow: hidden; }
-.desk b { display: block; height: 38px; padding: 0 10px 0 calc(var(--over) + 10px); background: #ffffff1f; font-size: 15px; font-weight: 600; line-height: 38px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.desk p { position: absolute; inset: 38px 0 0; display: grid; grid-template-columns: var(--over) 1fr; place-items: center; padding: 10px 0; } .desk p svg:nth-child(odd) { justify-self: end; margin-right: -22px; } .desk svg { display: block; width: clamp(44px, 4.4vw, 76px); stroke: none; filter: drop-shadow(0 5px 8px #061c5a40); }
-.zone { position: absolute; border-radius: 18px; background: #ffffff24; opacity: 0; overflow: hidden; transition: clip-path .4s cubic-bezier(.3,1,.4,1); }
-.zone button { width: 100%; height: 38px; background: #ffffff1f; color: #fff; font-size: 15px; font-weight: 600; } .zone button:hover { background: #ffffff40; } .zone button:focus-visible { outline-offset: -4px; }
+/* Behind the window until the last scene: partly under it (--over), with a few icons (.peek) */
+.peek { position: absolute; left: 0; top: 38px; display: grid; grid-template-columns: var(--over) 1fr; place-items: center; padding: 10px 0; pointer-events: none; } .peek svg:nth-child(odd) { justify-self: end; margin-right: -22px; } .peek svg { display: block; width: clamp(44px, 4.4vw, 76px); stroke: none; filter: drop-shadow(0 5px 8px #061c5a40); }
+.zone { position: absolute; border-radius: 18px; background: #ffffff24; opacity: 0; overflow: hidden; }
+.zone button { display: block; width: 100%; height: 38px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #ffffff1f; color: #fff; font-size: 15px; font-weight: 600; } .zone button:hover { background: #ffffff40; } .zone button:focus-visible { outline-offset: -4px; }
 
 /* Sections */
 .sec { padding: clamp(100px, 13vw, 190px) var(--pad); position: relative; scroll-margin-top: 0; }
@@ -163,7 +161,7 @@ footer { background: var(--deep); color: #d3e2ff; padding: 32px var(--pad); disp
 @media (max-width: 860px) {
   body { font-size: 17px; } .bar { inset-inline: 10px; } .bar-right .btn { display: none; } .btn-big { padding: 0 26px; font-size: 20px; }
   .cap, .cap-hero { left: 20px; right: 20px; width: auto; top: 84px; transform: none; } .cap h2 { font-size: 34px; } .cap h2 + p, .cap h1 + p { margin-top: 12px; font-size: 16px; line-height: 1.4; } .cap-hero h1 { font-size: 64px; } .cap-hero h1 span { font-size: .4em; margin-top: .28em; } .cap .row { margin-top: 18px; }
-  .desk { display: none; } .win { left: 10px; right: 10px; top: 318px; bottom: 12px; margin: 0; border-radius: 18px; max-height: none; } .side, .cmds, .path { display: none; } .cols, .meta { grid-template-columns: 1fr 26%; } .cols button:nth-child(2), .cols button:nth-child(3), .meta span:nth-child(2), .meta span:nth-child(3) { display: none; }
+  .peek { display: none; } .win { left: 10px; right: 10px; top: 318px; bottom: 12px; margin: 0; border-radius: 18px; max-height: none; } .side, .cmds, .path { display: none; } .cols, .meta { grid-template-columns: 1fr 26%; } .cols button:nth-child(2), .cols button:nth-child(3), .meta span:nth-child(2), .meta span:nth-child(3) { display: none; }
   .fin-sec, .place-sec dl div, .snap-sec, .media-sec, .menu-sec, .keys-sec, .more-sec, .ren, .steps { grid-template-columns: minmax(0, 1fr); } .menu-demo { grid-template-columns: minmax(0, 1fr); } .folder-spot { min-height: 200px; } .ctx { order: 3; } .hint-row { order: 2; min-height: 72px; } .menu-demo { padding: 16px; border-radius: 26px; }
   .place-sec dl { margin-top: 36px; } .place-sec dl div { gap: 10px; padding: 24px 0; } .place-sec dd { font-size: 18px; } .fin-switch, #fin-list li { padding-inline: 16px; } .cap p.note { margin-top: 12px; font-size: 14px; }
   .sec h2 + p { font-size: 18px; } .results { grid-template-columns: repeat(4, 1fr); } .results li { font-size: 12px; } .keylist li { padding: 4px 6px; min-height: 58px; } .cap-key { min-width: 40px; height: 40px; padding: 0 10px; font-size: 15px; } .switch { display: flex; } .switch button { flex: 1; padding: 0 8px; } .ctx > button { min-height: 44px; } .ctx-top button { font-size: 10.5px; letter-spacing: -.02em; }

@@ -65,9 +65,10 @@ for (const f of F) {
   f.ico = el('div', 'ico', icon(f.kind, f.color)); f.lab = el('div', 'lab', `${f.name}<small>${size(f.mb)}</small>`); f.small = f.lab.lastChild
   layer.append(f.bub, f.meta, f.ico, f.lab)
 }
-// The desktop behind the window: what lies in its zones (the last one is rolled up)
-const desk = $('#desk'), DESK = [[2, [['image', '#39a7f0'], ['folder', '#c884ff'], ['pdf', '#e5484d'], ['zip', '#f0a51c']]], [0, [['doc', '#2f6fe4'], ['folder', '#45a5ff'], ['folder', '#ff8a5c'], ['sheet', '#1f9d57']]], [1, []]]
-const deskZones = DESK.map(([z, icons]) => { const d = el('div', '', `<b>${zones[z].textContent}</b>${icons.length ? `<p>${icons.map(i => icon(...i)).join('')}</p>` : ''}`); desk.append(d); return d })
+// Until the last scene the same zones are the desktop behind the window, with a few icons of their own (photos are rolled up)
+const PEEK = [[['doc', '#2f6fe4'], ['folder', '#45a5ff'], ['folder', '#ff8a5c'], ['sheet', '#1f9d57']], [], [['image', '#39a7f0'], ['folder', '#c884ff'], ['pdf', '#e5484d'], ['zip', '#f0a51c']]]
+const peeks = PEEK.map((icons, i) => { const p = el('div', 'peek', icons.map(x => icon(...x)).join('')); p.setAttribute('aria-hidden', true); zones[i].append(p); return p })
+let deskRects = [], over = 0
 let W, H, C, R, phone, messTop, drop,  rowH, grid, zoneRects, zoneSpots = [], bubbles = []
 function pack() { // circles by size, pulled to the middle until they touch
   const total = F.reduce((s, f) => s + f.mb, 0), area = C.w * C.h * .56
@@ -96,13 +97,14 @@ function layout() {
   grid = { cols, cw: C.w / cols, ch: C.h / rows, max: Math.min(C.w / cols * .74, C.h / rows - 34, 110) }
   bubbles = pack()
   // Behind the window: it covers their left part with the icons there, and no edge of theirs is in line with its own
-  const seen = W * .975 - R.x - R.w, over = Math.min(seen * .62, 110), side = R.x + R.w - over, sw = seen + over, top = R.y + 48, half = (R.h - 48 - 56 - 38 - 28) / 2
-  desk.style.setProperty('--over', over + 'px')
-  ;[[side, top, sw, half], [side, top + half + 14, sw, half], [side, top + half * 2 + 28, sw, 38]].forEach(([x, y, w, h], i) => Object.assign(deskZones[i].style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }))
+  const seen = W * .975 - R.x - R.w; over = Math.min(seen * .62, 110)
+  const side = R.x + R.w - over, sw = seen + over, top = R.y + 48, half = (R.h - 48 - 56 - 38 - 28) / 2
+  $('#zones').style.setProperty('--over', over + 'px')
+  deskRects = [{ x: side, y: top + half + 14, w: sw, h: half }, { x: side, y: top + half * 2 + 28, w: sw, h: 38 }, { x: side, y: top, w: sw, h: half }]
+  peeks.forEach((p, i) => { p.style.width = sw + 'px'; p.style.height = Math.max(0, deskRects[i].h - 38) + 'px' })
   const zw = phone ? R.w : W * .96 - R.x // without the window the zones take its side of the desktop too
-  const g = 14, z = phone ? [[0, 0, .44, 1], [.44, 0, .56, .54], [.44, .54, .56, .46]] : [[0, 0, .4, 1], [.4, 0, .6, .55], [.4, .55, .6, .45]]
+  const g = 14, z = phone ? [[0, 0, .44, 1], [.44, 0, .56, .54], [.44, .54, .56, .46]] : [[0, 0, .4, 1], [.4, .45, .6, .55], [.4, 0, .6, .45]]
   zoneRects = z.map(([a, b, c, d]) => ({ x: R.x + a * zw + (a ? g / 2 : 0), y: R.y + b * R.h + (b ? g / 2 : 0), w: c * zw - g / 2, h: d * R.h - (d < 1 ? g / 2 : 0) }))
-  zones.forEach((node, i) => { const r = zoneRects[i]; Object.assign(node.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }) })
   zoneRects.forEach((r, zi) => {
     const own = F.filter(f => f.zone === zi), h = r.h - 48
     let best = { s: 0, q: -1e9 }
@@ -154,14 +156,20 @@ function frame(now) {
   ts = still.matches ? Math.round(raw) : ts + (raw - ts) * (1 - Math.exp(-dt * 9))
   if (Math.abs(raw - ts) < .0004) ts = raw
   const a = Math.min(3, Math.floor(ts)), k = clamp((ts - a - .14) / .66), scene = Math.round(ts), step = 60 * dt
-  if (scene !== seen) { seen = scene; near = null; pin.classList.toggle('dark', scene >= 3); pin.classList.toggle('nocols', scene > 1); layer.classList.toggle('ink', scene < 3); say() }
+  if (scene !== seen) { seen = scene; near = null; $('#zones').inert = scene < 4; pin.classList.toggle('dark', scene >= 3); pin.classList.toggle('nocols', scene > 1); layer.classList.toggle('ink', scene < 3); say() }
 
   caps.forEach((c, i) => { const o = clamp(1 - (Math.abs(ts - i) - .2) / .2); c.style.opacity = o; c.style.visibility = o > .01 ? 'visible' : 'hidden'; c.style.marginTop = (i - ts) * 90 + 'px' })
   const wi = ease(clamp((ts - .12) / .55)), wo = ease(clamp((ts - 3.12) / .5))
-  desk.style.opacity = 1 - ease(clamp((ts - 3.05) / .35))
   win.style.opacity = 1 - wo; win.style.visibility = wo < .99 ? 'visible' : 'hidden'
   win.style.transform = `translateY(${(1 - wi) * drop}px) scale(${1 + wo * .12})`
-  zones.forEach((z, i) => { zoneK[i] += (zoneOpen[i] - zoneK[i]) * (1 - Math.exp(-dt * 11)); const o = ease(clamp((ts - 3.3 - i * .08) / .4)); z.style.opacity = o; z.style.visibility = o > .01 ? 'visible' : 'hidden'; z.style.transform = `translateY(${(1 - o) * 60}px)`; z.style.clipPath = zoneOpen[i] ? 'inset(0 0 0 0 round 18px)' : `inset(0 0 ${zoneRects[i].h - 38}px 0 round 18px)` })
+  // The desktop's zones move out from behind the window to their places; on a phone they only come up there
+  const peek = 1 - ease(clamp((ts - 3.05) / .3))
+  zones.forEach((z, i) => {
+    zoneK[i] += (zoneOpen[i] - zoneK[i]) * (1 - Math.exp(-dt * 11))
+    const o = phone ? ease(clamp((ts - 3.3 - i * .08) / .4)) : 1, d = phone ? 1 : ease(clamp((ts - 3.12 - i * .04) / .6)), A = deskRects[i], B = zoneRects[i], h = lerp(A.h, B.h, d)
+    Object.assign(z.style, { left: lerp(A.x, B.x, d) + 'px', top: lerp(A.y, B.y, d) + 'px', width: lerp(A.w, B.w, d) + 'px', height: h + 'px', opacity: o, visibility: o > .01 ? 'visible' : 'hidden', transform: `translateY(${(1 - o) * 60}px)`, clipPath: `inset(0 0 ${(h - 38) * (1 - lerp(1, zoneK[i], d))}px 0 round 18px)` })
+    z.firstElementChild.style.paddingLeft = lerp(over + 10, 10, d) + 'px'; peeks[i].style.opacity = peek
+  })
 
   let hoverRow = false
   const push = [1, 0, .35, .4, .3][scene]
@@ -428,7 +436,7 @@ T.queries.forEach(t => { const b = el('button'); b.type = 'button'; b.textConten
 q.oninput = find; q.value = T.queries[0]; find()
 
 /* ---------- More ---------- */
-const SYM = ['M3 5h18v14H3zM12 5v14', 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z', 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15', 'M4 4h16v5H4zM5 9v11h14V9M10 13h4', 'M3 5h18l-7 8v6l-4 2v-8z', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16', 'M4 15L14 5l6 6-9 9H8zM9 10l6 6M8 20h12', 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3', 'M4 20V4M4 20h16M7 15l4-5 3 3 5-7', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', 'M3 17h18M6 13V7h5v6zM13 13V7h5v6z', 'M3 7h4l2-3h6l2 3h4v13H3zM12 9.5a4 4 0 100 8 4 4 0 000-8']
+const SYM = ['M3 5h18v14H3zM12 5v14', 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z', 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15', 'M4 4h16v5H4zM5 9v11h14V9M10 13h4', 'M3 5h18l-7 8v6l-4 2v-8z', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16', 'M4 15L14 5l6 6-9 9H8zM9 10l6 6M8 20h12', 'M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3', 'M4 20V4M4 20h16M7 15l4-5 3 3 5-7', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6', 'M3 17h18M6 13V7h5v6zM13 13V7h5v6z']
 const BACK = '<svg viewBox="0 0 596 480"><path d="M18 440V50Q18 12 56 12h150q24 0 38 20l28 34h268q38 0 38 38v336z" fill="#e29614"/></svg>'
 const FRONT = '<svg class="front" viewBox="0 0 596 480"><rect y="102" width="596" height="368" rx="38" fill="#ffce46"/><path d="M0 330h596v74H0z" fill="#1f79ee"/><rect x="30" y="102" width="536" height="8" rx="4" fill="#fff" opacity=".6"/></svg>'
 const big = $('#bigfolder'), mt = $('#more-text'); big.innerHTML = BACK + '<div></div>' + FRONT
